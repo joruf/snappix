@@ -1,10 +1,11 @@
 """
 Print preview: a sheet of paper with the picture on it.
 
-The picture can be dragged around the sheet and resized by its corners, the
-paper size and orientation can be changed, and "Print" sends exactly what the
-preview shows to a printer, or to a PDF file. The sheet is drawn in millimetres,
-so what is placed on screen is what comes out on paper.
+The picture can be dragged around the sheet and resized by its corners, and
+copied with Ctrl+C / Ctrl+V so several copies can share one sheet. The paper
+size and orientation can be changed, and "Print" sends exactly what the preview
+shows to a printer, or to a PDF file. The sheet is drawn in millimetres, so what
+is placed on screen is what comes out on paper.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QBrush, QColor, QPainter, QPen, QPixmap
+from PySide6.QtGui import QBrush, QColor, QKeySequence, QPainter, QPen, QPixmap, QShortcut
 from PySide6.QtPrintSupport import QPrinter, QPrinterInfo
 from PySide6.QtGui import QPageLayout, QPageSize
 from PySide6.QtWidgets import (
@@ -66,25 +67,46 @@ _ACCENT = QColor("#2f7dd1")
 
 class _ImageItem(QGraphicsPixmapItem):
     """
-    The picture on the sheet; dragging it moves it.
+    One copy of the picture on the sheet; dragging it moves it, clicking selects it.
     """
 
-    def __init__(self, pixmap: QPixmap, on_moved: Callable[[float, float], None]) -> None:
+    def __init__(
+        self,
+        pixmap: QPixmap,
+        index: int,
+        on_moved: Callable[[int, float, float], None],
+        on_selected: Callable[[int], None],
+    ) -> None:
         """
         Creates the item.
 
         Args:
             pixmap: Picture to show.
-            on_moved: Called with the new top-left corner after each move.
+            index: Placement index this item represents.
+            on_moved: Called with the index and the new top-left after each move.
+            on_selected: Called with the index when the item is pressed.
         """
 
         super().__init__(pixmap)
+        self.index = index
         self._on_moved = on_moved
+        self._on_selected = on_selected
         self.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable, True)
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemSendsGeometryChanges, True)
         self.setCursor(Qt.CursorShape.SizeAllCursor)
         self.setZValue(2)
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt override
+        """
+        Selects this copy before a drag starts.
+
+        Args:
+            event: Mouse event.
+        """
+
+        self._on_selected(self.index)
+        super().mousePressEvent(event)
 
     def itemChange(self, change, value):  # noqa: N802 - Qt override
         """
@@ -99,13 +121,13 @@ class _ImageItem(QGraphicsPixmapItem):
         """
 
         if change == QGraphicsItem.GraphicsItemChange.ItemPositionHasChanged:
-            self._on_moved(self.pos().x(), self.pos().y())
+            self._on_moved(self.index, self.pos().x(), self.pos().y())
         return super().itemChange(change, value)
 
 
 class _Handle(QGraphicsRectItem):
     """
-    A square at one corner of the picture; dragging it resizes the picture.
+    A square at one corner of the selected picture; dragging it resizes that copy.
     """
 
     _CURSORS = {
@@ -159,7 +181,7 @@ class _Handle(QGraphicsRectItem):
 
 class PrintPreviewDialog(QDialog):
     """
-    Preview of one picture on a sheet of paper, with the controls to place it.
+    Preview of one or more copies of a picture on a sheet of paper.
 
     Attributes:
         layout_model: The placement being edited.
@@ -180,6 +202,7 @@ class PrintPreviewDialog(QDialog):
         self._pixmap = pixmap
         self.layout_model = PrintLayout(pixmap.width(), pixmap.height())
         self._syncing = False
+        self._image_items: list[_ImageItem] = []
 
         self._scene = QGraphicsScene(self)
         self._view = QGraphicsView(self._scene, self)
@@ -206,11 +229,13 @@ class PrintPreviewDialog(QDialog):
         self._printable.setPen(printable_pen)
         self._printable.setBrush(QBrush(Qt.BrushStyle.NoBrush))
         self._printable.setZValue(1.5)
-        for item in (self._shadow, self._page, self._printable):
+        self._selection_outline = QGraphicsRectItem()
+        self._selection_outline.setPen(QPen(_ACCENT, 0))
+        self._selection_outline.setBrush(QBrush(Qt.BrushStyle.NoBrush))
+        self._selection_outline.setZValue(2.5)
+        for item in (self._shadow, self._page, self._printable, self._selection_outline):
             self._scene.addItem(item)
 
-        self._image_item = _ImageItem(pixmap, self._on_image_moved)
-        self._scene.addItem(self._image_item)
         self._handles = {
             corner: _Handle(corner, self._on_handle_dragged) for corner in ("tl", "tr", "bl", "br")
         }
@@ -218,11 +243,25 @@ class PrintPreviewDialog(QDialog):
             self._scene.addItem(handle)
 
         self._build_controls()
+        self._install_shortcuts()
         root = QHBoxLayout(self)
         root.addWidget(self._view, 1)
         root.addWidget(self._side_panel)
 
         self._apply_layout(refit=True)
+
+    @property
+    def _image_item(self) -> _ImageItem:
+        """
+        Returns the graphics item for the currently selected placement.
+
+        Kept for tests that still address the single selected picture.
+
+        Returns:
+            _ImageItem: The selected copy on the sheet.
+        """
+
+        return self._image_items[self.layout_model.selected_index]
 
     # ------------------------------------------------------------------ build
 
@@ -282,7 +321,10 @@ class PrintPreviewDialog(QDialog):
         image_form.addRow("Height:", self.height_spin)
         image_form.addRow("Left:", self.x_spin)
         image_form.addRow("Top:", self.y_spin)
-        hint = QLabel("The proportions stay as they are.")
+        hint = QLabel(
+            "The proportions stay as they are. Ctrl+C / Ctrl+V duplicates the "
+            "selected image on this sheet. Delete removes an extra copy."
+        )
         hint.setWordWrap(True)
         image_form.addRow(hint)
         self.fit_button = QPushButton("Fit to page")
@@ -322,6 +364,16 @@ class PrintPreviewDialog(QDialog):
         self.print_button.clicked.connect(self._on_print_clicked)
         self.cancel_button.clicked.connect(self.reject)
 
+    def _install_shortcuts(self) -> None:
+        """
+        Wires Ctrl+C, Ctrl+V and Delete for duplicating and removing copies.
+        """
+
+        QShortcut(QKeySequence.StandardKey.Copy, self, self._on_copy)
+        QShortcut(QKeySequence.StandardKey.Paste, self, self._on_paste)
+        QShortcut(QKeySequence.StandardKey.Delete, self, self._on_delete)
+        QShortcut(QKeySequence(Qt.Key.Key_Backspace), self, self._on_delete)
+
     @staticmethod
     def _millimetre_spin(minimum: float, maximum: float) -> QDoubleSpinBox:
         """
@@ -345,9 +397,28 @@ class PrintPreviewDialog(QDialog):
 
     # --------------------------------------------------------------- syncing
 
+    def _sync_image_items(self) -> None:
+        """
+        Makes sure there is one graphics item for each placement.
+        """
+
+        needed = len(self.layout_model.placements)
+        while len(self._image_items) < needed:
+            index = len(self._image_items)
+            item = _ImageItem(
+                self._pixmap, index, self._on_image_moved, self._on_image_selected
+            )
+            self._scene.addItem(item)
+            self._image_items.append(item)
+        while len(self._image_items) > needed:
+            item = self._image_items.pop()
+            self._scene.removeItem(item)
+        for index, item in enumerate(self._image_items):
+            item.index = index
+
     def _apply_layout(self, *, refit: bool = False) -> None:
         """
-        Draws the sheet, the picture and its handles, and the fields, from the model.
+        Draws the sheet, every picture and the selected handles, and the fields.
 
         Args:
             refit: True to scale the view to the sheet again. Only a new sheet
@@ -370,9 +441,18 @@ class PrintPreviewDialog(QDialog):
                 height + 2 * _PASTEBOARD_MM,
             )
 
+            self._sync_image_items()
+            scale = None
+            for index, item in enumerate(self._image_items):
+                x, y, image_width, image_height = self.layout_model.placement_rect_mm(index)
+                if scale is None:
+                    scale = image_width / max(1, self._pixmap.width())
+                item.setScale(image_width / max(1, self._pixmap.width()))
+                item.setPos(x, y)
+                item.setZValue(2.1 if index == self.layout_model.selected_index else 2.0)
+
             x, y, image_width, image_height = self.layout_model.rect_mm
-            self._image_item.setScale(image_width / max(1, self._pixmap.width()))
-            self._image_item.setPos(x, y)
+            self._selection_outline.setRect(x, y, image_width, image_height)
             self._handles["tl"].setPos(x, y)
             self._handles["tr"].setPos(x + image_width, y)
             self._handles["bl"].setPos(x, y + image_height)
@@ -432,17 +512,34 @@ class PrintPreviewDialog(QDialog):
         change()
         self._apply_layout()
 
-    def _on_image_moved(self, x: float, y: float) -> None:
+    def _on_image_selected(self, index: int) -> None:
         """
-        Follows a drag of the picture.
+        Selects the copy that was clicked.
 
         Args:
+            index: Placement index.
+        """
+
+        if self._syncing:
+            return
+        if index == self.layout_model.selected_index:
+            return
+        self.layout_model.select(index)
+        self._apply_layout()
+
+    def _on_image_moved(self, index: int, x: float, y: float) -> None:
+        """
+        Follows a drag of one picture.
+
+        Args:
+            index: Placement that moved.
             x: Left edge on the sheet.
             y: Top edge on the sheet.
         """
 
         if self._syncing:
             return
+        self.layout_model.select(index)
         self.layout_model.move_to(x, y)
         self._apply_layout()
 
@@ -516,6 +613,29 @@ class PrintPreviewDialog(QDialog):
         self.layout_model.set_landscape(self.landscape_radio.isChecked())
         self._apply_layout(refit=True)
 
+    def _on_copy(self) -> None:
+        """
+        Copies the selected placement for pasting more copies on the sheet.
+        """
+
+        self.layout_model.copy_selected()
+
+    def _on_paste(self) -> None:
+        """
+        Pastes another copy of the remembered placement onto the sheet.
+        """
+
+        if self.layout_model.paste_copy():
+            self._apply_layout()
+
+    def _on_delete(self) -> None:
+        """
+        Removes the selected extra copy when more than one remain.
+        """
+
+        if self.layout_model.remove_selected():
+            self._apply_layout()
+
     # --------------------------------------------------------------- printing
 
     def build_printer(self) -> QPrinter | None:
@@ -556,7 +676,7 @@ class PrintPreviewDialog(QDialog):
 
     def print_to(self, printer: QPrinter) -> bool:
         """
-        Draws the picture onto a printer exactly where the preview shows it.
+        Draws every copy onto a printer exactly where the preview shows them.
 
         Args:
             printer: Printer, already set to the chosen paper.
@@ -571,14 +691,18 @@ class PrintPreviewDialog(QDialog):
         try:
             paper = printer.paperRect(QPrinter.Unit.DevicePixel)
             page = printer.pageRect(QPrinter.Unit.DevicePixel)
-            x, y, width, height = device_rect(
-                self.layout_model.rect_mm,
-                self.layout_model.page_size_mm,
-                (paper.x(), paper.y(), paper.width(), paper.height()),
-                (page.x(), page.y(), page.width(), page.height()),
-            )
+            paper_px = (paper.x(), paper.y(), paper.width(), paper.height())
+            page_px = (page.x(), page.y(), page.width(), page.height())
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
-            painter.drawPixmap(QRectF(x, y, width, height), self._pixmap, QRectF(self._pixmap.rect()))
+            source = QRectF(self._pixmap.rect())
+            for rect in self.layout_model.all_rects_mm():
+                x, y, width, height = device_rect(
+                    rect,
+                    self.layout_model.page_size_mm,
+                    paper_px,
+                    page_px,
+                )
+                painter.drawPixmap(QRectF(x, y, width, height), self._pixmap, source)
         finally:
             painter.end()
         return True

@@ -1,17 +1,18 @@
 """
 Where an image sits on a printed page.
 
-The print preview shows a sheet of paper with the picture on it, which can be
-dragged and resized before it is printed. This module is the arithmetic behind
-that, with no Qt in it, so the rules -- fit, fill, keep the proportions, swap
-the orientation -- can be tested without a window or a printer.
+The print preview shows a sheet of paper with one or more copies of the picture
+on it, which can be dragged and resized before they are printed. This module is
+the arithmetic behind that, with no Qt in it, so the rules -- fit, fill, keep
+the proportions, swap the orientation, duplicate -- can be tested without a
+window or a printer.
 
 Everything is in millimetres on the sheet, measured from its top-left corner.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 #: Paper sizes the preview offers, as (width, height) in portrait millimetres.
 PAPER_SIZES_MM: dict[str, tuple[float, float]] = {
@@ -30,6 +31,9 @@ DEFAULT_MARGIN_MM = 10.0
 #: Smallest side a picture may be shrunk to, so a drag cannot make it vanish.
 MIN_SIDE_MM = 5.0
 
+#: How far each pasted copy is shifted from the clipboard placement.
+PASTE_OFFSET_MM = 10.0
+
 MM_PER_INCH = 25.4
 
 #: Screen resolution that "original size" is measured against.
@@ -37,9 +41,36 @@ ORIGINAL_SIZE_DPI = 96.0
 
 
 @dataclass
+class PrintPlacement:
+    """
+    One copy of the picture on the sheet.
+
+    Attributes:
+        x_mm: Left edge of the picture on the sheet.
+        y_mm: Top edge of the picture on the sheet.
+        width_mm: Picture width on the sheet; the height follows from the
+            picture's own proportions.
+    """
+
+    x_mm: float = 0.0
+    y_mm: float = 0.0
+    width_mm: float = 0.0
+
+    def copy(self) -> PrintPlacement:
+        """
+        Returns an independent copy of this placement.
+
+        Returns:
+            PrintPlacement: Same position and size.
+        """
+
+        return PrintPlacement(self.x_mm, self.y_mm, self.width_mm)
+
+
+@dataclass
 class PrintLayout:
     """
-    One picture on one sheet.
+    One or more copies of a picture on one sheet.
 
     Attributes:
         image_width_px: Picture width in pixels.
@@ -47,10 +78,8 @@ class PrintLayout:
         paper: Paper size name from ``PAPER_SIZES_MM``.
         landscape: True for a sheet turned on its side.
         margin_mm: Unprintable border around the sheet.
-        x_mm: Left edge of the picture on the sheet.
-        y_mm: Top edge of the picture on the sheet.
-        width_mm: Picture width on the sheet; the height follows from the
-            picture's own proportions.
+        placements: Every copy on the sheet; there is always at least one.
+        selected_index: Which placement the controls and handles edit.
     """
 
     image_width_px: int
@@ -58,21 +87,24 @@ class PrintLayout:
     paper: str = DEFAULT_PAPER
     landscape: bool = False
     margin_mm: float = DEFAULT_MARGIN_MM
-    x_mm: float = 0.0
-    y_mm: float = 0.0
-    width_mm: float = 0.0
+    placements: list[PrintPlacement] = field(default_factory=list)
+    selected_index: int = 0
+    _clipboard: PrintPlacement | None = field(default=None, repr=False, compare=False)
+    _paste_count: int = field(default=0, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         """
-        Starts with the picture scaled to fit the printable area and centred.
+        Starts with one picture scaled to fit the printable area and centred.
         """
 
         self.image_width_px = max(1, int(self.image_width_px))
         self.image_height_px = max(1, int(self.image_height_px))
         if self.paper not in PAPER_SIZES_MM:
             self.paper = DEFAULT_PAPER
-        if self.width_mm <= 0.0:
+        if not self.placements:
+            self.placements = [PrintPlacement()]
             self.fit_to_page()
+        self.selected_index = max(0, min(self.selected_index, len(self.placements) - 1))
 
     # ------------------------------------------------------------------ sheet
 
@@ -116,12 +148,81 @@ class PrintLayout:
             max(1.0, height - 2.0 * self.margin_mm),
         )
 
+    # -------------------------------------------------------------- selection
+
+    @property
+    def selected(self) -> PrintPlacement:
+        """
+        Returns the placement the controls currently edit.
+
+        Returns:
+            PrintPlacement: The selected copy.
+        """
+
+        return self.placements[self.selected_index]
+
+    def select(self, index: int) -> None:
+        """
+        Chooses which copy the controls edit.
+
+        Args:
+            index: Placement index; out-of-range values are ignored.
+        """
+
+        if 0 <= index < len(self.placements):
+            self.selected_index = index
+
     # ---------------------------------------------------------------- picture
+
+    @property
+    def x_mm(self) -> float:
+        """
+        Returns the selected picture's left edge.
+
+        Returns:
+            float: Left edge in millimetres.
+        """
+
+        return self.selected.x_mm
+
+    @x_mm.setter
+    def x_mm(self, value: float) -> None:
+        self.selected.x_mm = float(value)
+
+    @property
+    def y_mm(self) -> float:
+        """
+        Returns the selected picture's top edge.
+
+        Returns:
+            float: Top edge in millimetres.
+        """
+
+        return self.selected.y_mm
+
+    @y_mm.setter
+    def y_mm(self, value: float) -> None:
+        self.selected.y_mm = float(value)
+
+    @property
+    def width_mm(self) -> float:
+        """
+        Returns the selected picture's width on the sheet.
+
+        Returns:
+            float: Width in millimetres.
+        """
+
+        return self.selected.width_mm
+
+    @width_mm.setter
+    def width_mm(self, value: float) -> None:
+        self.selected.width_mm = float(value)
 
     @property
     def height_mm(self) -> float:
         """
-        Returns the picture height on the sheet.
+        Returns the selected picture height on the sheet.
 
         Returns:
             float: Height in millimetres, from the width and the proportions.
@@ -132,7 +233,7 @@ class PrintLayout:
     @property
     def rect_mm(self) -> tuple[float, float, float, float]:
         """
-        Returns where the picture sits on the sheet.
+        Returns where the selected picture sits on the sheet.
 
         Returns:
             tuple[float, float, float, float]: Left, top, width, height.
@@ -140,9 +241,35 @@ class PrintLayout:
 
         return (self.x_mm, self.y_mm, self.width_mm, self.height_mm)
 
+    def placement_rect_mm(self, index: int) -> tuple[float, float, float, float]:
+        """
+        Returns where one copy sits on the sheet.
+
+        Args:
+            index: Placement index.
+
+        Returns:
+            tuple[float, float, float, float]: Left, top, width, height.
+        """
+
+        placement = self.placements[index]
+        height = placement.width_mm / self.aspect
+        return (placement.x_mm, placement.y_mm, placement.width_mm, height)
+
+    def all_rects_mm(self) -> list[tuple[float, float, float, float]]:
+        """
+        Returns every copy's rectangle on the sheet.
+
+        Returns:
+            list[tuple[float, float, float, float]]: Left, top, width, height
+            for each placement.
+        """
+
+        return [self.placement_rect_mm(i) for i in range(len(self.placements))]
+
     def set_width(self, width_mm: float, *, keep_center: bool = False) -> None:
         """
-        Sets the picture width; the height follows.
+        Sets the selected picture width; the height follows.
 
         Args:
             width_mm: New width, limited to ``MIN_SIDE_MM`` on the short side.
@@ -160,7 +287,7 @@ class PrintLayout:
 
     def set_height(self, height_mm: float, *, keep_center: bool = False) -> None:
         """
-        Sets the picture height; the width follows.
+        Sets the selected picture height; the width follows.
 
         Args:
             height_mm: New height.
@@ -171,7 +298,7 @@ class PrintLayout:
 
     def move_to(self, x_mm: float, y_mm: float) -> None:
         """
-        Moves the picture's top-left corner.
+        Moves the selected picture's top-left corner.
 
         Args:
             x_mm: Left edge on the sheet.
@@ -183,7 +310,7 @@ class PrintLayout:
 
     def center(self) -> None:
         """
-        Centres the picture on the sheet.
+        Centres the selected picture on the sheet.
         """
 
         page_width, page_height = self.page_size_mm
@@ -192,8 +319,8 @@ class PrintLayout:
 
     def fit_to_page(self) -> None:
         """
-        Scales the picture up or down until it fills the printable area without
-        being cut, and centres it.
+        Scales the selected picture up or down until it fills the printable area
+        without being cut, and centres it.
         """
 
         _left, _top, area_width, area_height = self.printable_rect_mm
@@ -202,8 +329,8 @@ class PrintLayout:
 
     def fill_page(self) -> None:
         """
-        Scales the picture until it covers the printable area completely, and
-        centres it; the overhang is cut by the margins.
+        Scales the selected picture until it covers the printable area
+        completely, and centres it; the overhang is cut by the margins.
         """
 
         _left, _top, area_width, area_height = self.printable_rect_mm
@@ -212,7 +339,7 @@ class PrintLayout:
 
     def original_size(self, dpi: float = ORIGINAL_SIZE_DPI) -> None:
         """
-        Shows the picture at its own pixel size, and centres it.
+        Shows the selected picture at its own pixel size, and centres it.
 
         Args:
             dpi: Pixels per inch to measure the picture against.
@@ -223,8 +350,8 @@ class PrintLayout:
 
     def resize_from_corner(self, corner: str, x_mm: float, y_mm: float) -> None:
         """
-        Resizes the picture by dragging one corner, keeping the opposite corner
-        where it is and the proportions as they are.
+        Resizes the selected picture by dragging one corner, keeping the opposite
+        corner where it is and the proportions as they are.
 
         Args:
             corner: ``tl``, ``tr``, ``bl`` or ``br``.
@@ -245,16 +372,77 @@ class PrintLayout:
         self.x_mm = anchor_x - new_width if corner in ("tl", "bl") else anchor_x
         self.y_mm = anchor_y - new_height if corner in ("tl", "tr") else anchor_y
 
+    # ----------------------------------------------------------- copy / paste
+
+    def copy_selected(self) -> None:
+        """
+        Remembers the selected placement so it can be pasted again on the sheet.
+        """
+
+        self._clipboard = self.selected.copy()
+        self._paste_count = 0
+
+    def can_paste(self) -> bool:
+        """
+        Reports whether a copy is ready to paste.
+
+        Returns:
+            bool: True after ``copy_selected`` has been called.
+        """
+
+        return self._clipboard is not None
+
+    def paste_copy(self) -> bool:
+        """
+        Adds another copy of the remembered placement, shifted so it is visible.
+
+        Each paste moves further by ``PASTE_OFFSET_MM`` from the clipboard
+        position, so several pastes land side by side rather than on top of each
+        other.
+
+        Returns:
+            bool: True when a new placement was added.
+        """
+
+        if self._clipboard is None:
+            return False
+        self._paste_count += 1
+        offset = PASTE_OFFSET_MM * self._paste_count
+        self.placements.append(
+            PrintPlacement(
+                self._clipboard.x_mm + offset,
+                self._clipboard.y_mm + offset,
+                self._clipboard.width_mm,
+            )
+        )
+        self.selected_index = len(self.placements) - 1
+        return True
+
+    def remove_selected(self) -> bool:
+        """
+        Removes the selected copy when at least one other remains.
+
+        Returns:
+            bool: True when a placement was removed.
+        """
+
+        if len(self.placements) <= 1:
+            return False
+        del self.placements[self.selected_index]
+        self.selected_index = min(self.selected_index, len(self.placements) - 1)
+        return True
+
     # ------------------------------------------------------------------ paper
 
     def is_fitted(self) -> bool:
         """
-        Reports whether the picture currently fills the printable area as far as
-        its proportions allow, centred, i.e. whether "Fit to page" would change
-        nothing.
+        Reports whether the selected picture currently fills the printable area
+        as far as its proportions allow, centred, i.e. whether "Fit to page"
+        would change nothing.
 
         Returns:
-            bool: True for a picture that was fitted and not moved or resized since.
+            bool: True for a picture that was fitted and not moved or resized
+            since.
         """
 
         _left, _top, area_width, area_height = self.printable_rect_mm
@@ -270,8 +458,8 @@ class PrintLayout:
         """
         Changes the paper size.
 
-        A picture that fills the page keeps filling it. Any other picture keeps
-        its share of the sheet and its relative position.
+        A lone picture that fills the page keeps filling it. Any other layout
+        keeps each copy's share of the sheet and its relative position.
 
         Args:
             paper: Paper size name.
@@ -279,24 +467,27 @@ class PrintLayout:
 
         if paper not in PAPER_SIZES_MM or paper == self.paper:
             return
-        was_fitted = self.is_fitted()
+        only_fitted = len(self.placements) == 1 and self.is_fitted()
         old_width, old_height = self.page_size_mm
-        old_center = self._center()
+        old_centers = [self._center_of(placement) for placement in self.placements]
         self.paper = paper
         new_width, new_height = self.page_size_mm
-        if was_fitted:
+        if only_fitted:
             self.fit_to_page()
             return
-        self.width_mm *= min(new_width / old_width, new_height / old_height)
-        self._place_center(old_center, old_width, old_height)
+        scale = min(new_width / old_width, new_height / old_height)
+        for placement, old_center in zip(self.placements, old_centers):
+            placement.width_mm *= scale
+            self._place_center_of(placement, old_center, old_width, old_height)
 
     def set_landscape(self, landscape: bool) -> None:
         """
         Turns the sheet.
 
-        A picture that fills the page keeps filling it. Any other picture keeps
-        its size and its relative position, and is only shrunk when it no longer
-        fits on the turned sheet, so turning back and forth does not drift.
+        A lone picture that fills the page keeps filling it. Any other layout
+        keeps each copy's size and relative position, and only shrinks a copy
+        when it no longer fits on the turned sheet, so turning back and forth
+        does not drift.
 
         Args:
             landscape: True for landscape.
@@ -304,26 +495,46 @@ class PrintLayout:
 
         if bool(landscape) == self.landscape:
             return
-        was_fitted = self.is_fitted()
+        only_fitted = len(self.placements) == 1 and self.is_fitted()
         old_width, old_height = self.page_size_mm
-        old_center = self._center()
+        old_centers = [self._center_of(placement) for placement in self.placements]
         self.landscape = bool(landscape)
-        if was_fitted:
+        if only_fitted:
             self.fit_to_page()
             return
         _left, _top, area_width, area_height = self.printable_rect_mm
-        self.width_mm = min(self.width_mm, area_width, area_height * self.aspect)
-        self._place_center(old_center, old_width, old_height)
+        for placement, old_center in zip(self.placements, old_centers):
+            placement.width_mm = min(
+                placement.width_mm, area_width, area_height * self.aspect
+            )
+            self._place_center_of(placement, old_center, old_width, old_height)
 
     def _center(self) -> tuple[float, float]:
         """
-        Returns the middle of the picture on the sheet.
+        Returns the middle of the selected picture on the sheet.
 
         Returns:
             tuple[float, float]: Horizontal and vertical position in millimetres.
         """
 
-        return (self.x_mm + self.width_mm / 2.0, self.y_mm + self.height_mm / 2.0)
+        return self._center_of(self.selected)
+
+    def _center_of(self, placement: PrintPlacement) -> tuple[float, float]:
+        """
+        Returns the middle of one placement on the sheet.
+
+        Args:
+            placement: Copy whose centre is needed.
+
+        Returns:
+            tuple[float, float]: Horizontal and vertical position in millimetres.
+        """
+
+        height = placement.width_mm / self.aspect
+        return (
+            placement.x_mm + placement.width_mm / 2.0,
+            placement.y_mm + height / 2.0,
+        )
 
     def _place_center(
         self,
@@ -332,9 +543,29 @@ class PrintLayout:
         old_height: float,
     ) -> None:
         """
-        Puts the picture's centre at the same relative place on the changed sheet.
+        Puts the selected picture's centre at the same relative place on the
+        changed sheet.
 
         Args:
+            old_center: Centre before the change, in millimetres on the old sheet.
+            old_width: Old sheet width.
+            old_height: Old sheet height.
+        """
+
+        self._place_center_of(self.selected, old_center, old_width, old_height)
+
+    def _place_center_of(
+        self,
+        placement: PrintPlacement,
+        old_center: tuple[float, float],
+        old_width: float,
+        old_height: float,
+    ) -> None:
+        """
+        Puts one placement's centre at the same relative place on the changed sheet.
+
+        Args:
+            placement: Copy to move.
             old_center: Centre before the change, in millimetres on the old sheet.
             old_width: Old sheet width.
             old_height: Old sheet height.
@@ -343,8 +574,9 @@ class PrintLayout:
         new_width, new_height = self.page_size_mm
         center_x = old_center[0] / old_width * new_width
         center_y = old_center[1] / old_height * new_height
-        self.x_mm = center_x - self.width_mm / 2.0
-        self.y_mm = center_y - self.height_mm / 2.0
+        height = placement.width_mm / self.aspect
+        placement.x_mm = center_x - placement.width_mm / 2.0
+        placement.y_mm = center_y - height / 2.0
 
 
 def device_rect(

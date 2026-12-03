@@ -388,6 +388,86 @@ class TestPlacing(PreviewCase):
         self.assertAlmostEqual(self.model.width_mm, 600 / 96 * 25.4)
 
 
+class TestCopyPaste(PreviewCase):
+    """
+    Verifies duplicating pictures on the sheet from the dialog.
+    """
+
+    def test_ctrl_c_and_ctrl_v_add_another_picture(self) -> None:
+        """
+        Ensures the keyboard shortcuts put a second copy on the sheet.
+        """
+
+        self.dialog.width_spin.setValue(70.0)
+        self.dialog.x_spin.setValue(25.0)
+        self.dialog.y_spin.setValue(35.0)
+        QTest.keyClick(self.dialog, Qt.Key.Key_C, Qt.KeyboardModifier.ControlModifier)
+        QTest.keyClick(self.dialog, Qt.Key.Key_V, Qt.KeyboardModifier.ControlModifier)
+        self._app.processEvents()
+
+        self.assertEqual(len(self.model.placements), 2)
+        self.assertEqual(len(self.dialog._image_items), 2)
+        self.assertAlmostEqual(self.model.placements[0].width_mm, 70.0)
+        self.assertAlmostEqual(self.model.placements[1].width_mm, 70.0)
+        self.assertGreater(self.model.placements[1].x_mm, self.model.placements[0].x_mm)
+
+    def test_paste_can_be_repeated(self) -> None:
+        """
+        Ensures several pastes leave several pictures on the sheet.
+        """
+
+        QTest.keyClick(self.dialog, Qt.Key.Key_C, Qt.KeyboardModifier.ControlModifier)
+        for _ in range(3):
+            QTest.keyClick(self.dialog, Qt.Key.Key_V, Qt.KeyboardModifier.ControlModifier)
+        self._app.processEvents()
+
+        self.assertEqual(len(self.model.placements), 4)
+        self.assertEqual(len(self.dialog._image_items), 4)
+
+    def test_delete_removes_an_extra_copy(self) -> None:
+        """
+        Ensures Delete drops a pasted copy but keeps the last one.
+        """
+
+        QTest.keyClick(self.dialog, Qt.Key.Key_C, Qt.KeyboardModifier.ControlModifier)
+        QTest.keyClick(self.dialog, Qt.Key.Key_V, Qt.KeyboardModifier.ControlModifier)
+        QTest.keyClick(self.dialog, Qt.Key.Key_Delete)
+        self._app.processEvents()
+
+        self.assertEqual(len(self.model.placements), 1)
+        QTest.keyClick(self.dialog, Qt.Key.Key_Delete)
+        self._app.processEvents()
+        self.assertEqual(len(self.model.placements), 1)
+
+    def test_printed_pdf_contains_every_copy(self) -> None:
+        """
+        Ensures every pasted picture reaches the PDF.
+        """
+
+        self.dialog.width_spin.setValue(40.0)
+        self.dialog.x_spin.setValue(20.0)
+        self.dialog.y_spin.setValue(20.0)
+        QTest.keyClick(self.dialog, Qt.Key.Key_C, Qt.KeyboardModifier.ControlModifier)
+        QTest.keyClick(self.dialog, Qt.Key.Key_V, Qt.KeyboardModifier.ControlModifier)
+        QTest.keyClick(self.dialog, Qt.Key.Key_V, Qt.KeyboardModifier.ControlModifier)
+        self._app.processEvents()
+        with TemporaryDirectory() as directory:
+            target = Path(directory) / "out.pdf"
+            self._print_pdf(target)
+            page = self._render_pdf(target, dpi=72)
+
+        points_per_mm = 72 / 25.4
+
+        def pixel(x_mm: float, y_mm: float) -> QColor:
+            return QColor(page.pixel(round(x_mm * points_per_mm), round(y_mm * points_per_mm)))
+
+        for rect in self.model.all_rects_mm():
+            x, y, width, height = rect
+            colour = pixel(x + width / 2, y + height / 2)
+            self.assertLess(abs(colour.blue() - BLUE.blue()), 12, f"{rect} should be blue")
+            self.assertLess(colour.red(), 80, f"{rect} should be blue")
+
+
 class TestPrinting(PreviewCase):
     """
     Verifies what actually comes out.

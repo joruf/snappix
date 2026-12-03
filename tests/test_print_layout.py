@@ -13,6 +13,7 @@ from src.print_layout import (
     DEFAULT_MARGIN_MM,
     MIN_SIDE_MM,
     PAPER_SIZES_MM,
+    PASTE_OFFSET_MM,
     PrintLayout,
     device_rect,
 )
@@ -333,6 +334,104 @@ class TestSheetChanges(unittest.TestCase):
 
         for got, expected in zip(layout.rect_mm, before):
             self.assertAlmostEqual(got, expected, places=6)
+
+
+class TestCopyPaste(unittest.TestCase):
+    """
+    Verifies duplicating placements on one sheet.
+    """
+
+    def test_copy_and_paste_adds_an_offset_copy(self) -> None:
+        """
+        Ensures Ctrl+C then Ctrl+V puts a second picture next to the first.
+        """
+
+        layout = PrintLayout(1200, 800)
+        layout.set_width(80.0)
+        layout.move_to(20.0, 30.0)
+        layout.copy_selected()
+
+        self.assertTrue(layout.paste_copy())
+        self.assertEqual(len(layout.placements), 2)
+        self.assertEqual(layout.selected_index, 1)
+        self.assertAlmostEqual(layout.x_mm, 20.0 + PASTE_OFFSET_MM)
+        self.assertAlmostEqual(layout.y_mm, 30.0 + PASTE_OFFSET_MM)
+        self.assertAlmostEqual(layout.width_mm, 80.0)
+        self.assertAlmostEqual(layout.placements[0].x_mm, 20.0)
+        self.assertAlmostEqual(layout.placements[0].width_mm, 80.0)
+
+    def test_each_paste_shifts_further(self) -> None:
+        """
+        Ensures several pastes do not land on top of each other.
+        """
+
+        layout = PrintLayout(1000, 1000)
+        layout.set_width(50.0)
+        layout.move_to(10.0, 10.0)
+        layout.copy_selected()
+        layout.paste_copy()
+        layout.paste_copy()
+        layout.paste_copy()
+
+        self.assertEqual(len(layout.placements), 4)
+        for index, placement in enumerate(layout.placements):
+            self.assertAlmostEqual(placement.x_mm, 10.0 + PASTE_OFFSET_MM * index)
+            self.assertAlmostEqual(placement.y_mm, 10.0 + PASTE_OFFSET_MM * index)
+            self.assertAlmostEqual(placement.width_mm, 50.0)
+
+    def test_paste_without_copy_does_nothing(self) -> None:
+        """
+        Ensures Paste is idle until something has been copied.
+        """
+
+        layout = PrintLayout(100, 100)
+
+        self.assertFalse(layout.can_paste())
+        self.assertFalse(layout.paste_copy())
+        self.assertEqual(len(layout.placements), 1)
+
+    def test_remove_selected_keeps_at_least_one(self) -> None:
+        """
+        Ensures the last copy cannot be deleted.
+        """
+
+        layout = PrintLayout(100, 100)
+        layout.copy_selected()
+        layout.paste_copy()
+        self.assertTrue(layout.remove_selected())
+        self.assertEqual(len(layout.placements), 1)
+        self.assertFalse(layout.remove_selected())
+
+    def test_edits_after_paste_change_only_the_selected_copy(self) -> None:
+        """
+        Ensures resizing one pasted copy leaves the others alone.
+        """
+
+        layout = PrintLayout(1200, 800)
+        layout.set_width(80.0)
+        layout.move_to(20.0, 30.0)
+        layout.copy_selected()
+        layout.paste_copy()
+        layout.set_width(40.0)
+
+        self.assertAlmostEqual(layout.placements[0].width_mm, 80.0)
+        self.assertAlmostEqual(layout.placements[1].width_mm, 40.0)
+
+    def test_all_rects_lists_every_copy(self) -> None:
+        """
+        Ensures printing can walk every placement.
+        """
+
+        layout = PrintLayout(1000, 500)
+        layout.set_width(100.0)
+        layout.move_to(0.0, 0.0)
+        layout.copy_selected()
+        layout.paste_copy()
+
+        rects = layout.all_rects_mm()
+        self.assertEqual(len(rects), 2)
+        self.assertAlmostEqual(rects[0][2] / rects[0][3], 2.0)
+        self.assertAlmostEqual(rects[1][0], PASTE_OFFSET_MM)
 
 
 class TestDeviceRect(unittest.TestCase):
