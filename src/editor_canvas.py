@@ -113,6 +113,7 @@ from src.brush_paint import paint_soft_brush_segment
 from src.crop_item import CropSelectionItem
 from src.geometry_utils import union_rect
 from src.image_effects import pixelate_qimage_region
+from src.media_import import SUPPORTED_IMAGE_SUFFIXES as _CLIPBOARD_IMAGE_SUFFIXES
 from src.models import AnnotationModel
 from src.ocr import extract_text_from_png_bytes, format_ocr_copied_status
 from src.pixel_selection import (
@@ -148,9 +149,6 @@ _WORKSPACE_MARGIN_MIN = 96.0
 _WORKSPACE_MARGIN_RATIO = 0.15
 _DOCUMENT_SHADOW_OFFSET = 4.0
 _DOCUMENT_MATTE_COLOR = "#ffffff"
-_CLIPBOARD_IMAGE_SUFFIXES = frozenset(
-    {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff"}
-)
 _CANVAS_CLIPBOARD_MIME = "application/x-snappix-canvas"
 _ANNOTATIONS_CLIPBOARD_MIME = "application/x-snappix-annotations"
 
@@ -4847,12 +4845,9 @@ class EditorCanvas(ZoomableCanvasMixin, ResizeOverlayMixin, QGraphicsView):
             QPixmap | None: Loaded pixmap or None.
         """
 
-        if path.suffix.lower() not in _CLIPBOARD_IMAGE_SUFFIXES or not path.is_file():
-            return None
-        pixmap = QPixmap(str(path))
-        if pixmap.isNull():
-            return None
-        return pixmap
+        from src.media_import import load_image_pixmap
+
+        return load_image_pixmap(path)
 
     def _normalize_local_image_path(self, value: str) -> Path | None:
         """

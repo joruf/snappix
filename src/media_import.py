@@ -9,22 +9,40 @@ import subprocess
 from src.py_compat import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QImage, QPixmap
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QColor, QImage, QPainter, QPixmap
 
 from src.constants import MAX_VIDEO_DURATION_MS, VIDEO_PROJECT_FILE_EXTENSION
 from src.video_recorder import has_ffmpeg
 
 SUPPORTED_IMAGE_SUFFIXES = frozenset(
-    {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff"}
+    {
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".gif",
+        ".bmp",
+        ".webp",
+        ".tif",
+        ".tiff",
+        ".svg",
+        ".svgz",
+    }
 )
 IMAGE_FILE_FILTER = (
-    "Images (*.png *.jpg *.jpeg *.gif *.bmp *.webp *.tif *.tiff);;All Files (*)"
+    "Images (*.png *.jpg *.jpeg *.gif *.bmp *.webp *.tif *.tiff *.svg *.svgz);;All Files (*)"
 )
 VIDEO_FILE_FILTER = (
     "Video Files (*.mp4 *.mkv *.webm *.mov *.avi *.m4v);;"
     f"Snappix Video Project (*{VIDEO_PROJECT_FILE_EXTENSION});;All Files (*)"
 )
+
+#: Longest edge used when a tiny SVG would otherwise look soft in the editor/print.
+_SVG_MIN_EDGE_PX = 1024
+#: Cap so a huge viewBox cannot allocate gigabytes of pixmap.
+_SVG_MAX_EDGE_PX = 8192
+#: Fallback when an SVG has neither a usable default size nor a viewBox.
+_SVG_FALLBACK_SIZE = QSize(1024, 1024)
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +105,110 @@ def build_import_canvas_background(image: QPixmap) -> QPixmap:
     return background
 
 
+def svg_render_size(default_size: QSize, view_box_size: QSize) -> QSize:
+    """
+    Picks a raster size that keeps SVG sharp when scaled in the editor or print preview.
+
+    Prefers the SVG's own size, falls back to the viewBox, then to a square. Tiny
+    drawings are upscaled (vector re-render) so enlarge-to-page stays crisp;
+    oversized ones are capped.
+
+    Args:
+        default_size: ``QSvgRenderer.defaultSize()``.
+        view_box_size: Size taken from the SVG viewBox.
+
+    Returns:
+        QSize: Pixel size to render into.
+    """
+
+    if default_size.isValid() and default_size.width() > 0 and default_size.height() > 0:
+        size = QSize(default_size.width(), default_size.height())
+    elif view_box_size.isValid() and view_box_size.width() > 0 and view_box_size.height() > 0:
+        size = QSize(view_box_size.width(), view_box_size.height())
+    else:
+        size = QSize(_SVG_FALLBACK_SIZE)
+
+    longest = max(size.width(), size.height())
+    if longest < _SVG_MIN_EDGE_PX:
+        scale = _SVG_MIN_EDGE_PX / float(longest)
+        size = QSize(max(1, int(round(size.width() * scale))), max(1, int(round(size.height() * scale))))
+    longest = max(size.width(), size.height())
+    if longest > _SVG_MAX_EDGE_PX:
+        scale = _SVG_MAX_EDGE_PX / float(longest)
+        size = QSize(max(1, int(round(size.width() * scale))), max(1, int(round(size.height() * scale))))
+    return size
+
+
+def _is_svg_suffix(suffix: str) -> bool:
+    """
+    Returns whether a file suffix is an SVG (plain or gzip-compressed).
+
+    Args:
+        suffix: Lower-case suffix including the dot.
+
+    Returns:
+        bool: True for ``.svg`` and ``.svgz``.
+    """
+
+    return suffix in {".svg", ".svgz"}
+
+
+def load_svg_pixmap(path: str | Path) -> QPixmap | None:
+    """
+    Renders one SVG file into a pixmap via QtSvg, with image-plugin fallback.
+
+    Args:
+        path: Local ``.svg`` / ``.svgz`` path.
+
+    Returns:
+        QPixmap | None: Rasterized drawing, or None when the file is unusable.
+    """
+
+    resolved = Path(path)
+    if not _is_svg_suffix(resolved.suffix.lower()) or not resolved.is_file():
+        return None
+
+    absolute = str(resolved.resolve())
+    try:
+        from PySide6.QtSvg import QSvgRenderer
+    except ImportError:
+        QSvgRenderer = None  # type: ignore[misc, assignment]
+
+    if QSvgRenderer is not None:
+        renderer = QSvgRenderer(absolute)
+        if renderer.isValid():
+            view_box = renderer.viewBoxF()
+            size = svg_render_size(
+                renderer.defaultSize(),
+                QSize(max(1, int(round(view_box.width()))), max(1, int(round(view_box.height())))),
+            )
+            pixmap = QPixmap(size)
+            if not pixmap.isNull():
+                pixmap.fill(Qt.GlobalColor.transparent)
+                painter = QPainter(pixmap)
+                if painter.isActive():
+                    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+                    renderer.render(painter)
+                    painter.end()
+                    if not pixmap.isNull():
+                        return pixmap
+                else:
+                    painter.end()
+
+    # Qt's SVG image plugin (and svgz) as a second chance when QSvgRenderer fails.
+    fallback = QPixmap(absolute)
+    if fallback.isNull():
+        return None
+    size = svg_render_size(fallback.size(), fallback.size())
+    if size == fallback.size():
+        return fallback
+    return fallback.scaled(
+        size,
+        Qt.AspectRatioMode.KeepAspectRatio,
+        Qt.TransformationMode.SmoothTransformation,
+    )
+
+
 def load_image_pixmap(path: str | Path) -> QPixmap | None:
     """
     Loads one supported image file into a pixmap.
@@ -99,9 +221,12 @@ def load_image_pixmap(path: str | Path) -> QPixmap | None:
     """
 
     resolved = Path(path)
-    if resolved.suffix.lower() not in SUPPORTED_IMAGE_SUFFIXES or not resolved.is_file():
+    suffix = resolved.suffix.lower()
+    if suffix not in SUPPORTED_IMAGE_SUFFIXES or not resolved.is_file():
         return None
-    pixmap = QPixmap(str(resolved))
+    if _is_svg_suffix(suffix):
+        return load_svg_pixmap(resolved)
+    pixmap = QPixmap(str(resolved.resolve()))
     if pixmap.isNull():
         return None
     return pixmap

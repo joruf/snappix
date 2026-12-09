@@ -367,6 +367,31 @@ class TestOpeningFiles(CaptureTabCase):
         controller._QMessageBox.warning.assert_called_once()
         self.assertEqual(controller.editor_tabs.count(), 0)
 
+    def test_an_svg_opens_in_a_tab(self) -> None:
+        """
+        Ensures SVG files handed to run.py open like any other image.
+        """
+
+        controller = self._controller()
+        with TemporaryDirectory() as directory:
+            svg = Path(directory) / "badge.svg"
+            svg.write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40">'
+                '<rect width="80" height="40" fill="#2244aa"/>'
+                "</svg>",
+                encoding="utf-8",
+            )
+
+            controller.open_files([str(svg)])
+            self._app.processEvents()
+
+            self.assertEqual(controller.editor_tabs.count(), 1)
+            self.assertEqual(controller.editor_tabs.tabText(0), "badge.svg")
+            editor = controller.editors[-1]
+            shot = editor.canvas.screenshot()
+            self.assertGreater(shot.width(), 0)
+            self.assertAlmostEqual(shot.width() / shot.height(), 2.0, places=2)
+
     def test_a_project_file_goes_to_the_project_opener(self) -> None:
         """
         Ensures ``.sfp`` files are projects, not pictures.

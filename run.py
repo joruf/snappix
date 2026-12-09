@@ -2768,10 +2768,16 @@ class AppController:
 
         pixmap = load_image_pixmap(file_path)
         if pixmap is None:
+            suffix = Path(file_path).suffix.lower()
+            hint = (
+                " The SVG may be invalid, or Snappix needs a restart after an update."
+                if suffix in {".svg", ".svgz"}
+                else ""
+            )
             self._QMessageBox.warning(
                 self.editor_host,
                 "Open Image",
-                f"Could not open {Path(file_path).name}.",
+                f"Could not open {Path(file_path).name}.{hint}",
             )
             return False
         editor = self._create_editor_tab(pixmap, Path(file_path).name)

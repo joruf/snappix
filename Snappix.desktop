@@ -14,7 +14,7 @@ Exec=/bin/bash -c "s=\\$(readlink -f \\"\\$0\\"); d=\\${s%%/*}; i=\\$d/assets/sn
 Icon=/assets/snappix-red.svg
 Terminal=false
 Categories=Graphics;Utility;
-MimeType=image/png;image/jpeg;image/gif;image/bmp;image/webp;image/tiff;
+MimeType=image/png;image/jpeg;image/gif;image/bmp;image/webp;image/tiff;image/svg+xml;image/svg+xml-compressed;
 Keywords=screenshot;annotate;record;capture;Bildschirmfoto;
 StartupNotify=true
 StartupWMClass=snappix

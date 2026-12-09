@@ -82,6 +82,37 @@ class TestMediaImportHelpers(unittest.TestCase):
             self.assertFalse(loaded.isNull())
             self.assertEqual(loaded.width(), 12)
 
+    def test_load_image_pixmap_reads_svg_file(self) -> None:
+        """
+        Ensures SVG files open as pixmaps with the drawing's proportions.
+        """
+
+        from src.media_import import SUPPORTED_IMAGE_SUFFIXES, svg_render_size
+        from PySide6.QtCore import QSize
+
+        self.assertIn(".svg", SUPPORTED_IMAGE_SUFFIXES)
+        size = svg_render_size(QSize(200, 100), QSize(200, 100))
+        self.assertEqual(size.width() / size.height(), 2.0)
+        self.assertGreaterEqual(max(size.width(), size.height()), 1024)
+
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" '
+            'viewBox="0 0 200 100">'
+            '<rect width="200" height="100" fill="#2244aa"/>'
+            '<circle cx="50" cy="50" r="40" fill="#ffcc00"/>'
+            "</svg>"
+        )
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = Path(tmp_dir) / "sample.svg"
+            path.write_text(svg, encoding="utf-8")
+            loaded = load_image_pixmap(path)
+            self.assertIsNotNone(loaded)
+            assert loaded is not None
+            self.assertFalse(loaded.isNull())
+            self.assertAlmostEqual(loaded.width() / loaded.height(), 2.0, places=2)
+            # A yellow circle must survive rasterization.
+            self.assertGreater(loaded.toImage().pixelColor(int(loaded.width() * 0.25), loaded.height() // 2).red(), 180)
+
     def test_validate_video_duration_enforces_editor_limit(self) -> None:
         """
         Ensures only positive durations up to the editor limit are accepted.

@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QBrush, QColor, QKeySequence, QPainter, QPen, QPixmap, QShortcut
+from PySide6.QtGui import QBrush, QColor, QImage, QKeySequence, QPainter, QPen, QPixmap, QShortcut
 from PySide6.QtPrintSupport import QPrinter, QPrinterInfo
 from PySide6.QtGui import QPageLayout, QPageSize
 from PySide6.QtWidgets import (
@@ -63,6 +63,25 @@ _HANDLE_PIXELS = 11.0
 _PAGE_SHADOW = QColor(0, 0, 0, 70)
 _PASTEBOARD = QColor("#6b7280")
 _ACCENT = QColor("#2f7dd1")
+
+
+def grayscale_pixmap(pixmap: QPixmap) -> QPixmap:
+    """
+    Builds a black-and-white copy of a picture for preview and PDF output.
+
+    Args:
+        pixmap: Color source.
+
+    Returns:
+        QPixmap: Grayscale copy, same size. Null input stays null.
+    """
+
+    if pixmap.isNull():
+        return pixmap
+    # Grayscale8 is enough for paper; the white sheet replaces transparency.
+    return QPixmap.fromImage(
+        pixmap.toImage().convertToFormat(QImage.Format.Format_Grayscale8)
+    )
 
 
 class _ImageItem(QGraphicsPixmapItem):
@@ -199,6 +218,7 @@ class PrintPreviewDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Print")
         self.resize(980, 700)
+        self._source_pixmap = pixmap
         self._pixmap = pixmap
         self.layout_model = PrintLayout(pixmap.width(), pixmap.height())
         self._syncing = False
@@ -290,6 +310,16 @@ class PrintPreviewDialog(QDialog):
         self.copies_spin = QSpinBox()
         self.copies_spin.setRange(1, 99)
         printer_form.addRow("Copies:", self.copies_spin)
+        color_row = QHBoxLayout()
+        self.color_radio = QRadioButton("Color")
+        self.grayscale_radio = QRadioButton("Black & white")
+        self.color_radio.setChecked(True)
+        self._color_mode_group = QButtonGroup(self)
+        self._color_mode_group.addButton(self.color_radio)
+        self._color_mode_group.addButton(self.grayscale_radio)
+        color_row.addWidget(self.color_radio)
+        color_row.addWidget(self.grayscale_radio)
+        printer_form.addRow("Color mode:", color_row)
         column.addWidget(printer_box)
 
         paper_box = QGroupBox("Paper", self._side_panel)
@@ -353,6 +383,7 @@ class PrintPreviewDialog(QDialog):
 
         self.paper_combo.currentIndexChanged.connect(self._on_paper_changed)
         self.portrait_radio.toggled.connect(self._on_orientation_changed)
+        self._color_mode_group.buttonClicked.connect(self._on_color_mode_clicked)
         self.width_spin.valueChanged.connect(self._on_width_edited)
         self.height_spin.valueChanged.connect(self._on_height_edited)
         self.x_spin.valueChanged.connect(self._on_position_edited)
@@ -397,6 +428,51 @@ class PrintPreviewDialog(QDialog):
 
     # --------------------------------------------------------------- syncing
 
+    def is_color_print(self) -> bool:
+        """
+        Returns whether the Color ink choice is selected.
+
+        Returns:
+            bool: True for color, False for black & white.
+        """
+
+        return self.color_radio.isChecked()
+
+    def _pixmap_for_display(self) -> QPixmap:
+        """
+        Returns the picture as it should look for the current ink choice.
+
+        Returns:
+            QPixmap: Color source, or a grayscale copy.
+        """
+
+        if self.is_color_print():
+            return self._source_pixmap
+        return grayscale_pixmap(self._source_pixmap)
+
+    def _refresh_print_pixmap(self) -> None:
+        """
+        Rebuilds the sheet pictures when Color / Black & white changes.
+        """
+
+        self._pixmap = self._pixmap_for_display()
+        while self._image_items:
+            item = self._image_items.pop()
+            self._scene.removeItem(item)
+        self._apply_layout()
+
+    def _on_color_mode_clicked(self, _button) -> None:
+        """
+        Updates the preview when Color or Black & white is chosen.
+
+        Args:
+            _button: Unused; the radios are read directly.
+        """
+
+        if self._syncing:
+            return
+        self._refresh_print_pixmap()
+
     def _sync_image_items(self) -> None:
         """
         Makes sure there is one graphics item for each placement.
@@ -415,6 +491,7 @@ class PrintPreviewDialog(QDialog):
             self._scene.removeItem(item)
         for index, item in enumerate(self._image_items):
             item.index = index
+            item.setPixmap(self._pixmap)
 
     def _apply_layout(self, *, refit: bool = False) -> None:
         """
@@ -671,6 +748,11 @@ class PrintPreviewDialog(QDialog):
             else QPageLayout.Orientation.Portrait
         )
         printer.setCopyCount(self.copies_spin.value())
+        printer.setColorMode(
+            QPrinter.ColorMode.Color
+            if self.is_color_print()
+            else QPrinter.ColorMode.GrayScale
+        )
         printer.setFullPage(False)
         return printer
 
@@ -694,7 +776,10 @@ class PrintPreviewDialog(QDialog):
             paper_px = (paper.x(), paper.y(), paper.width(), paper.height())
             page_px = (page.x(), page.y(), page.width(), page.height())
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
-            source = QRectF(self._pixmap.rect())
+            # Use the ink-mode picture so PDF and drivers that ignore ColorMode
+            # still produce black & white when that choice is selected.
+            pixmap = self._pixmap_for_display()
+            source = QRectF(pixmap.rect())
             for rect in self.layout_model.all_rects_mm():
                 x, y, width, height = device_rect(
                     rect,
@@ -702,7 +787,7 @@ class PrintPreviewDialog(QDialog):
                     paper_px,
                     page_px,
                 )
-                painter.drawPixmap(QRectF(x, y, width, height), self._pixmap, source)
+                painter.drawPixmap(QRectF(x, y, width, height), pixmap, source)
         finally:
             painter.end()
         return True

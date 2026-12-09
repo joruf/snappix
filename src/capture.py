@@ -3318,7 +3318,7 @@ class CaptureDelayOverlay(QWidget):
         )
         root.addWidget(self._countdown_label)
 
-        self._hint_label = QLabel("Capturing soon — press Esc to cancel", self)
+        self._hint_label = QLabel("Capturing soon - press Esc to cancel", self)
         self._hint_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._hint_label.setStyleSheet("color: #e8eef7; font-size: 12px;")
         root.addWidget(self._hint_label)

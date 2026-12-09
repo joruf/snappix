@@ -579,6 +579,42 @@ class TestPrinting(PreviewCase):
 
         self.assertEqual(printer.copyCount(), 3)
 
+    def test_color_mode_is_offered_and_reaches_the_printer(self) -> None:
+        """
+        Ensures Color vs Black & white is a real printer setting.
+        """
+
+        from PySide6.QtPrintSupport import QPrinter
+
+        self.assertTrue(self.dialog.color_radio.isChecked())
+        self.dialog.printer_combo.setCurrentIndex(self.dialog.printer_combo.findData(PDF_PRINTER))
+        with patch(SAVE_AS, return_value=("/tmp/unused-color-test.pdf", "PDF (*.pdf)")):
+            color_printer = self.dialog.build_printer()
+        self.assertEqual(color_printer.colorMode(), QPrinter.ColorMode.Color)
+
+        self.dialog.grayscale_radio.setChecked(True)
+        self.dialog._refresh_print_pixmap()
+        with patch(SAVE_AS, return_value=("/tmp/unused-gray-test.pdf", "PDF (*.pdf)")):
+            gray_printer = self.dialog.build_printer()
+        self.assertEqual(gray_printer.colorMode(), QPrinter.ColorMode.GrayScale)
+        self.assertFalse(self.dialog.is_color_print())
+
+    def test_black_and_white_pdf_has_no_color(self) -> None:
+        """
+        Ensures choosing Black & white actually desaturates the printed page.
+        """
+
+        self.dialog.grayscale_radio.setChecked(True)
+        self.dialog._refresh_print_pixmap()
+        with TemporaryDirectory() as directory:
+            target = Path(directory) / "gray.pdf"
+            self._print_pdf(target)
+            page = self._render_pdf(target, dpi=72)
+
+        sample = QColor(page.pixel(page.width() // 2, page.height() // 2))
+        self.assertEqual(sample.red(), sample.green())
+        self.assertEqual(sample.green(), sample.blue())
+
     def test_cancelling_the_file_dialog_prints_nothing(self) -> None:
         """
         Ensures backing out of the PDF file name keeps the preview open.

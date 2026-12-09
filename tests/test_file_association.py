@@ -216,6 +216,23 @@ class TestArguments(unittest.TestCase):
 
             self.assertEqual(len(files_from_arguments([str(image)])), 1)
 
+    def test_a_directory_opens_the_images_inside(self) -> None:
+        """
+        Ensures ``run.py /path/to/folder`` opens every image in that folder.
+        """
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "b.png").write_bytes(b"x")
+            (root / "a.svg").write_bytes(b"<svg xmlns='http://www.w3.org/2000/svg'/>")
+            (root / "notes.txt").write_bytes(b"x")
+            (root / "sub").mkdir()
+            (root / "sub" / "nested.png").write_bytes(b"x")
+
+            found = files_from_arguments([str(root)])
+
+        self.assertEqual([Path(item).name for item in found], ["a.svg", "b.png"])
+
     def test_relative_paths_become_absolute(self) -> None:
         """
         Ensures a path given relative to the folder the launch happened in works.
@@ -239,10 +256,13 @@ class TestArguments(unittest.TestCase):
         """
 
         self.assertEqual(
-            {"png", "jpeg", "gif", "bmp", "webp", "tiff"},
-            {mime.split("/")[1] for mime in IMAGE_MIME_TYPES},
+            {"png", "jpeg", "gif", "bmp", "webp", "tiff", "svg+xml", "svg+xml-compressed"},
+            {mime.split("/", 1)[1] for mime in IMAGE_MIME_TYPES},
         )
-        self.assertTrue({".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff"} <= set(IMAGE_SUFFIXES))
+        self.assertTrue(
+            {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".svg", ".svgz"}
+            <= set(IMAGE_SUFFIXES)
+        )
 
     def test_the_suffixes_match_what_the_editor_can_import(self) -> None:
         """

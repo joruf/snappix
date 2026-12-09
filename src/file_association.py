@@ -27,6 +27,8 @@ IMAGE_MIME_TYPES: tuple[str, ...] = (
     "image/bmp",
     "image/webp",
     "image/tiff",
+    "image/svg+xml",
+    "image/svg+xml-compressed",
 )
 
 #: The same types as file name suffixes, for Windows.
@@ -39,6 +41,8 @@ IMAGE_SUFFIXES: tuple[str, ...] = (
     ".webp",
     ".tif",
     ".tiff",
+    ".svg",
+    ".svgz",
 )
 
 DESKTOP_FILE_NAME = "snappix.desktop"
@@ -79,12 +83,53 @@ def mime_type_entry() -> str:
     return ";".join(IMAGE_MIME_TYPES) + ";"
 
 
+def _append_image_path(found: list[str], path: Path) -> None:
+    """
+    Appends one existing image path when it is a supported type.
+
+    Args:
+        found: Accumulator of absolute paths (mutated).
+        path: Candidate file.
+    """
+
+    if path.suffix.lower() not in IMAGE_SUFFIXES or not path.is_file():
+        return
+    resolved = str(path.resolve())
+    if resolved not in found:
+        found.append(resolved)
+
+
+def _images_in_directory(folder: Path) -> list[Path]:
+    """
+    Lists supported image files directly inside one folder, file-manager order.
+
+    Args:
+        folder: Existing directory.
+
+    Returns:
+        list[Path]: Image files in that folder (not recursive).
+    """
+
+    from src.image_folder import natural_key
+
+    try:
+        entries = [
+            entry
+            for entry in folder.iterdir()
+            if entry.is_file() and entry.suffix.lower() in IMAGE_SUFFIXES
+        ]
+    except OSError:
+        return []
+    return sorted(entries, key=lambda entry: (natural_key(entry.name), entry.name))
+
+
 def files_from_arguments(arguments: Iterable[str]) -> list[str]:
     """
     Picks the image files out of the command line.
 
     A file manager passes paths, and some pass ``file://`` addresses; options
-    and anything that is not an existing image file are left out.
+    and anything that is not an existing image file are left out. A directory
+    argument opens every supported image sitting directly in that folder.
 
     Args:
         arguments: Command-line arguments after the program name.
@@ -101,10 +146,11 @@ def files_from_arguments(arguments: Iterable[str]) -> list[str]:
         if text.lower().startswith("file://"):
             text = unquote(urlparse(text).path)
         path = Path(text).expanduser()
-        if path.suffix.lower() in IMAGE_SUFFIXES and path.is_file():
-            resolved = str(path.resolve())
-            if resolved not in found:
-                found.append(resolved)
+        if path.is_dir():
+            for entry in _images_in_directory(path):
+                _append_image_path(found, entry)
+            continue
+        _append_image_path(found, path)
     return found
 
 
