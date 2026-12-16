@@ -3641,7 +3641,10 @@ class AppController:
         self._sync_editor_host_view()
         self._apply_editor_taskbar_identity()
         self._ensure_editor_host_geometry()
+        editor_was_visible = self.editor_host.isVisible()
         self.editor_host.show()
+        if not editor_was_visible:
+            self._requeue_capture_after_editor()
         if self.editor_host.isMinimized():
             # show() alone leaves a minimized window minimized.
             self.editor_host.setWindowState(
@@ -3652,6 +3655,28 @@ class AppController:
         raise_qt_window(self.editor_host)
         # Native frame metrics (title bar) exist only after show on Windows.
         QTimer.singleShot(0, self._ensure_editor_host_geometry)
+
+    def _requeue_capture_after_editor(self) -> None:
+        """
+        Keeps the blue Editor icon left of the red Capture icon in the taskbar.
+
+        Linux taskbars order unpinned programs by the moment their first window
+        appears. A Capture panel that was open before the Editor would stay on
+        the left, so it is unmapped and mapped again to queue behind it.
+
+        Returns:
+            None
+        """
+
+        from src.paths import is_linux
+
+        if not is_linux() or not self.capture_panel.isVisible():
+            return
+        self.capture_panel.hide()
+        self.capture_panel.show()
+        self._apply_capture_taskbar_identity()
+        # Capture identity also switched the application icon; switch it back.
+        self._apply_editor_taskbar_identity()
 
     def capture_region_from_tray(self) -> None:
         """
