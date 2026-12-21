@@ -226,15 +226,19 @@ class TestLinuxWindowIdentity(unittest.TestCase):
         mock_run.return_value = MagicMock(stdout="12345678\n")
         self.assertEqual(get_x11_focused_window_id(), "12345678")
 
+    @patch("src.platform.apply_x11_application_id", return_value=True)
     @patch("src.platform.apply_x11_wm_class", return_value=True)
     @patch("PySide6.QtGui.QGuiApplication.setDesktopFileName")
     def test_apply_linux_window_identity_sets_desktop_file_and_wm_class(
         self,
         mock_set_desktop_file_name: MagicMock,
         mock_apply_x11_wm_class: MagicMock,
+        mock_apply_x11_application_id: MagicMock,
     ) -> None:
         """
-        Ensures desktop file name and WM_CLASS are applied together.
+        Ensures desktop file name, WM_CLASS and the per-window application id are applied together.
+
+        The per-window id keeps the capture panel (red) from taking the editor's (blue) id.
         """
 
         widget = MagicMock()
@@ -250,6 +254,17 @@ class TestLinuxWindowIdentity(unittest.TestCase):
             "snappix-editor",
             "snappix-editor",
         )
+        mock_apply_x11_application_id.assert_called_once_with(widget, "snappix-editor")
+
+    @patch("PySide6.QtGui.QGuiApplication.platformName", return_value="wayland")
+    def test_apply_x11_application_id_skips_other_platforms(self, _mock_platform_name: MagicMock) -> None:
+        """
+        Ensures the X11 application id is only written on X11.
+        """
+
+        from src.platform import apply_x11_application_id
+
+        self.assertFalse(apply_x11_application_id(MagicMock(), "snappix"))
 
     @patch("src.platform._resolve_x11_display_ptr", return_value=(None, False))
     @patch("PySide6.QtGui.QGuiApplication.platformName", return_value="xcb")

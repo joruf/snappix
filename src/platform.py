@@ -407,6 +407,77 @@ def apply_x11_wm_class(widget, instance_name: str, class_name: str) -> bool:
         return False
 
 
+def apply_x11_application_id(widget, app_id: str) -> bool:
+    """
+    Sets ``_GTK_APPLICATION_ID`` on one X11 window.
+
+    Qt writes the process-wide desktop file name into every window it maps, so the
+    last name set wins for all windows. Panels (Cinnamon, GNOME) group windows and
+    pick the icon by this property, which made the capture panel show the blue
+    editor icon. Writing it per window keeps capture red and the editor blue.
+
+    Args:
+        widget: Top-level widget with a native window handle.
+        app_id: Desktop entry base name without ``.desktop``.
+
+    Returns:
+        bool: True when the property was written.
+    """
+
+    import ctypes
+    import ctypes.util
+
+    from PySide6.QtGui import QGuiApplication
+
+    if QGuiApplication.platformName() not in {"xcb", "x11"}:
+        return False
+
+    try:
+        window_handle = widget.windowHandle()
+        if window_handle is None:
+            return False
+        win_id = int(window_handle.winId())
+        if win_id <= 0:
+            return False
+        display_ptr, close_display = _resolve_x11_display_ptr(window_handle)
+        if not display_ptr:
+            return False
+        library_name = ctypes.util.find_library("X11")
+        if not library_name:
+            return False
+
+        x11 = ctypes.CDLL(library_name)
+        x11.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+        x11.XInternAtom.restype = ctypes.c_ulong
+        x11.XChangeProperty.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_ulong,
+            ctypes.c_ulong,
+            ctypes.c_ulong,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_char_p,
+            ctypes.c_int,
+        ]
+        x11.XChangeProperty.restype = ctypes.c_int
+        x11.XFlush.argtypes = [ctypes.c_void_p]
+        x11.XFlush.restype = ctypes.c_int
+        x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+        x11.XCloseDisplay.restype = ctypes.c_int
+
+        prop = x11.XInternAtom(display_ptr, b"_GTK_APPLICATION_ID", 0)
+        utf8 = x11.XInternAtom(display_ptr, b"UTF8_STRING", 0)
+        data = app_id.encode("utf-8")
+        # Format 8, mode 0 = PropModeReplace.
+        x11.XChangeProperty(display_ptr, win_id, prop, utf8, 8, 0, data, len(data))
+        x11.XFlush(display_ptr)
+        if close_display:
+            x11.XCloseDisplay(display_ptr)
+        return True
+    except (AttributeError, OSError, TypeError, ValueError):
+        return False
+
+
 def raise_qt_window(widget) -> bool:
     """
     Raises one Qt top-level window on X11 when possible.
@@ -463,6 +534,7 @@ def apply_linux_window_identity(
     try:
         QGuiApplication.setDesktopFileName(desktop_file_name)
         apply_x11_wm_class(widget, wm_instance, wm_class)
+        apply_x11_application_id(widget, desktop_file_name)
     except (AttributeError, OSError, RuntimeError, TypeError, ValueError):
         return
 
