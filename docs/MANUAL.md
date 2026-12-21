@@ -1,4 +1,4 @@
-# Snappix — User Manual
+# Snappix - User Manual
 
 Snappix captures screenshots and screen recordings, annotates them, and exports the
 result. This manual walks through it in the order you actually meet it: capture first,
@@ -29,7 +29,7 @@ Open the Capture Panel and pick a mode:
 | Area | Drag a rectangle over any part of the screen | `Ctrl+Shift+A` |
 | Window | Click a window to capture it | `Ctrl+Shift+W` |
 | Fullscreen | The whole screen | `Ctrl+Shift+F` |
-| Scroll | Captures a long page in pieces and stitches them | — |
+| Scroll | Captures a long page in pieces and stitches them | - |
 | Video | Records the screen to MP4 | `Ctrl+Shift+V` |
 
 While recording, `Ctrl+Shift+P` pauses and resumes, `Ctrl+Shift+R` stops.
@@ -57,23 +57,23 @@ Tabs across the top hold several open images or video projects at once.
 
 The tool strip groups tools by purpose:
 
-- **Select** — pick and move objects, select pixel regions, magic wand
-- **Paint** — brush, eraser, fill, blur/pixelate for hiding sensitive content
-- **Shapes** — rectangle, circle, triangle, star, polygon
-- **Lines** — line, polyline, arrow, double arrow, bent arrow
-- **Marks** — cross, checkmark, spotlight, numbered step
-- **Text** — plain text and callout bubbles
-- **Image** — crop, canvas size, import an image as a layer, OCR
+- **Select** - pick and move objects, select pixel regions, magic wand
+- **Paint** - brush, eraser, fill, blur/pixelate for hiding sensitive content
+- **Shapes** - rectangle, circle, triangle, star, polygon
+- **Lines** - line, polyline, arrow, double arrow, bent arrow
+- **Marks** - cross, checkmark, spotlight, numbered step
+- **Text** - plain text and callout bubbles
+- **Image** - crop, canvas size, import an image as a layer, OCR
 
 Numbered **steps** auto-increment, so clicking four times gives you 1, 2, 3, 4.
 
-**Spotlight** dims everything except one region — useful when a screenshot has one
+**Spotlight** dims everything except one region - useful when a screenshot has one
 relevant control in a busy window.
 
 ### 3.2 Editing what you drew
 
 Select an object to reveal its handles. Drag to move, drag a handle to resize. Hold `Ctrl`
-(or `Shift`) while dragging a handle to keep the object's proportions — hold it before you
+(or `Shift`) while dragging a handle to keep the object's proportions - hold it before you
 grab the corner, and keep it held.
 
 For **polyline, polygon, and bent arrow**, each vertex gets its own handle: drag a single
@@ -86,16 +86,16 @@ whole pixels, and lists every vertex of a multi-point shape.
 ### Reusing part of an image
 
 Mark a region with a selection tool and press `Ctrl+C`. The marked region alone goes to the
-clipboard — not the whole tab — and `Ctrl+V` drops it back in as a movable layer.
+clipboard - not the whole tab - and `Ctrl+V` drops it back in as a movable layer.
 
 Paste as often as you like: each `Ctrl+V` adds another copy, stepped down and to the right
 so the copies do not hide each other. The cutout also pastes into any other tab, and into
 other applications, because it is a plain image on the system clipboard.
 
 `Ctrl+A` marks the whole drawing area, so `Ctrl+A` `Ctrl+C` `Ctrl+V` copies and pastes the
-entire tab — the same three keys, whether you want a region or all of it.
+entire tab - the same three keys, whether you want a region or all of it.
 
-### 3.3 Styling — the Edit tab
+### 3.3 Styling - the Edit tab
 
 | Control | Effect |
 | --- | --- |
@@ -106,7 +106,7 @@ entire tab — the same three keys, whether you want a region or all of it.
 | Halo | A contrasting outline behind the annotation |
 
 **Halo** solves a specific problem: a red arrow on a red error banner is invisible. The
-halo puts a contrasting outline behind the annotation without changing its color — your
+halo puts a contrasting outline behind the annotation without changing its color - your
 brand red stays exactly that red, it just gains an edge. The outline is white behind dark
 annotations and black behind light ones.
 
@@ -114,12 +114,12 @@ It is off by default. The checkbox works two ways: with something selected it ch
 object, and with nothing selected it sets how the next annotation will be drawn. Switch it
 on for anything you place over a busy or unpredictable background.
 
-A note on **Radius**: rounding is capped by the shape's own size — a corner cannot round
+A note on **Radius**: rounding is capped by the shape's own size - a corner cannot round
 further than half the shorter edge. On a small shape the slider therefore stops having an
 effect well before its maximum. On triangles the sharpest corner limits it further, since
 rounding a sharp point requires pulling the arc a long way back from the tip.
 
-### 3.4 Arranging — the Arrange tab
+### 3.4 Arranging - the Arrange tab
 
 Layer order, visibility and locking, exact X/Y/W/H entry, rotation, flip, skew, and
 alignment. **Snap** and **Grid** help place objects consistently; **Distribute H/V** spaces
@@ -143,7 +143,7 @@ rather than stepping one action at a time.
 | Preset | Quality preset |
 | Scale | @1x, @2x, or @3x output resolution |
 | Keep transparency | Off fills transparent pixels with white (JPEG needs this) |
-| Presentation | Frames the export — see below |
+| Presentation | Frames the export - see below |
 | Batch | Export to several formats at once via a named profile |
 
 Formats: PNG, JPEG, PDF, SVG. Use **@2x** for anything that will be viewed on a modern
@@ -158,12 +158,12 @@ document or on a slide, rather than a bare rectangle with hard edges.
 `Presentation...` opens the settings with a live preview of the actual image you are about
 to export:
 
-- **Padding** — a percentage of the longer edge, so one setting looks right on a small
+- **Padding** - a percentage of the longer edge, so one setting looks right on a small
   crop and on a full-screen capture alike
-- **Corners** — rounding of the screenshot itself
-- **Shadow** — subtle by default, so it never competes with your annotations
-- **Backdrop** — solid, a soft gradient, or transparent
-- **Aspect** — Auto, or a fixed 16:9 / 4:3 / 3:2 / 1:1 frame
+- **Corners** - rounding of the screenshot itself
+- **Shadow** - subtle by default, so it never competes with your annotations
+- **Backdrop** - solid, a soft gradient, or transparent
+- **Aspect** - Auto, or a fixed 16:9 / 4:3 / 3:2 / 1:1 frame
 
 Aspect presets **letterbox**: the frame grows around the screenshot, so a preset can never
 crop away part of your image.
@@ -190,7 +190,7 @@ start and an end on the timeline.
 The drawing tools, the Edit tab, and the selection footer work as they do in the Image
 Editor.
 
-Export writes an MP4 with the annotations burned in permanently — unlike image export,
+Export writes an MP4 with the annotations burned in permanently - unlike image export,
 this is not reversible, so keep the project file if you may need to edit later.
 
 ---
@@ -241,7 +241,7 @@ unexpectedly, the tabs come back on the next launch.
 | `Ctrl+Shift+P` | Pause / resume recording |
 | `Ctrl+Shift+R` | Stop recording |
 
-Every toolbar and property control has a tooltip — hover it if a control is unclear.
+Every toolbar and property control has a tooltip - hover it if a control is unclear.
 
 ---
 
@@ -256,7 +256,7 @@ your system.
 combination; change it in Settings.
 
 **A restored tab reports it could not be loaded.** The recovery file is unreadable or the
-disk is full. A full disk is the common cause — Snappix needs room to unpack an embedded
+disk is full. A full disk is the common cause - Snappix needs room to unpack an embedded
 video before it can show it.
 
 **Exports look soft.** Set Scale to @2x.
@@ -264,19 +264,19 @@ video before it can show it.
 **Snappix crashed.** Unsaved tabs are recovered on the next launch, and the crash is
 recorded in `~/.cache/snappix/crash.log`. Attach that file to a bug report: it holds the
 exact Python frames, any Qt warning that preceded the crash, and a short trail of what you
-did just before it — which action, on which kind of object.
+did just before it - which action, on which kind of object.
 
 ---
 
 ## 9. Updating
 
-`Help -> Check for Updates...` in the editor, or `Check for Updates...` in the tray menu —
+`Help -> Check for Updates...` in the editor, or `Check for Updates...` in the tray menu -
 the tray entry works with no editor tab open.
 
 Snappix compares the commit it runs from against the head of the repository's main branch.
 When it is behind, it offers to install and restart.
 
 Running from a git checkout, the update is a `git pull --ff-only` and is **refused if you
-have local changes** — it never discards your work. Otherwise the branch archive is
+have local changes** - it never discards your work. Otherwise the branch archive is
 unpacked over the installation; the workspace folder, configuration, and saved projects
 live elsewhere and are untouched.

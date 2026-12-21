@@ -3,11 +3,11 @@
 Snappix is a screenshot and annotation app for Linux and Windows.  
 Capture quickly, annotate in a tabbed editor, record screen regions as video, and keep projects editable as `.sfp` / `.sfpv` files. Primary platform is **Linux**; **Windows 10/11** is supported as an MVP.
 
-**[User Manual](docs/MANUAL.md)** — capture, annotate, style, export, video editing, shortcuts, troubleshooting
+**[User Manual](docs/MANUAL.md)** - capture, annotate, style, export, video editing, shortcuts, troubleshooting
 
-**[UI Overview](docs/UI_OVERVIEW.md)** — labelled screenshots of every part of the interface
+**[UI Overview](docs/UI_OVERVIEW.md)** - labelled screenshots of every part of the interface
 
-**[Technical Documentation](docs/TECHNICAL.md)** — architecture, modules, config schema, capture pipeline, session workspace, video editor
+**[Technical Documentation](docs/TECHNICAL.md)** - architecture, modules, config schema, capture pipeline, session workspace, video editor
 
 ---
 
@@ -73,7 +73,7 @@ On first run Snappix:
 install.bat --install-ffmpeg
 ```
 
-That unpacks a portable build into `.snappix-runtime\ffmpeg` — a plain ZIP, so no installer runs and nobody is prompted, administrator or not. Maintainers can pre-fetch the archive with `python scripts/fetch_ffmpeg_windows.py` (it lands in `vendor/`, which is git-ignored) to make the install work offline.
+That unpacks a portable build into `.snappix-runtime\ffmpeg` - a plain ZIP, so no installer runs and nobody is prompted, administrator or not. Maintainers can pre-fetch the archive with `python scripts/fetch_ffmpeg_windows.py` (it lands in `vendor/`, which is git-ignored) to make the install work offline.
 
 **OCR without administrator rights:** the Tesseract package in `winget` installs machine-wide and prompts for elevation, which blocks accounts that do not have it. Snappix therefore treats OCR as optional and never installs it behind your back. To add it for your account only, with no prompt:
 
@@ -151,12 +151,12 @@ these automatically for tagged releases, see `.github/workflows/release.yml`):
 
 | Format | Build machine | Extra local tooling |
 |--------|--------------|----------------------|
-| `.deb` | Linux (Debian/Ubuntu-based) | none — uses `dpkg-deb`, already present |
+| `.deb` | Linux (Debian/Ubuntu-based) | none - uses `dpkg-deb`, already present |
 | AppImage | Linux | [`appimagetool`](https://github.com/AppImage/AppImageKit/releases) on `PATH` |
 | Flatpak | Linux | `flatpak-builder` (`sudo apt install flatpak-builder`); the script installs the `org.kde.Platform`/`org.kde.Sdk` 6.9 runtime itself on first run |
 | Windows `.zip` | Windows | `pip install pyinstaller` |
 
-The version is derived from the commit history — `build` counts commits, `minor` counts feature rounds, `patch` counts changes since the last one — so every commit is a new version and nothing has to be raised by hand. `python -m src.version` prints it; the About dialog shows it. The About dialog also names the short hash and day of the newest commit, so a reported number leads back to an exact commit. Passing a version to a build script still overrides it.
+The version is derived from the commit history - `build` counts commits, `minor` counts feature rounds, `patch` counts changes since the last one - so every commit is a new version and nothing has to be raised by hand. `python -m src.version` prints it; the About dialog shows it. The About dialog also names the short hash and day of the newest commit, so a reported number leads back to an exact commit. Passing a version to a build script still overrides it.
 
 The number lands in an untracked `VERSION` file next to `run.py`, written after every commit by `.githooks/post-commit` and refreshed whenever Snappix reads the history; a copy without `.git` reads it from there. The installer turns the hook on for a checkout; by hand it is `git config core.hooksPath .githooks`.
 
@@ -175,13 +175,13 @@ python packaging/build_windows.py 0.1.0
 ```
 
 Artifacts land in `dist/`: `.deb`, `.AppImage`, `Snappix-{version}-x86_64.flatpak`, and a
-`Snappix-{version}-windows-x64.zip` (one-folder PyInstaller build — unzip and run `Snappix.exe`,
+`Snappix-{version}-windows-x64.zip` (one-folder PyInstaller build - unzip and run `Snappix.exe`,
 no Python required). Tag `v1.2.0` (or run **Release Build** in GitHub Actions) to build all four
 and publish them as GitHub Release assets.
 
 The Flatpak sandboxes the PySide6/Python runtime but, like the `.deb`, still expects `xdotool`,
 `x11-utils`, and (on Wayland) `grim`/`slurp`/`ffmpeg`/`tesseract` to be installed on the host
-(`--filesystem=host` in `packaging/flatpak/io.github.joruf.Snappix.yml`) — bundling those as
+(`--filesystem=host` in `packaging/flatpak/io.github.joruf.Snappix.yml`) - bundling those as
 Flatpak modules too would be a much larger, slower build.
 
 ### Single-file executable (no Python needed)
@@ -229,18 +229,18 @@ above still come from tags pushed by hand.
 
 ### Capture
 
-- Compact **Capture Panel** with delay (0–20 s); startup width fits Fullscreen / Area / Window on one row, with Scroll / Video / Color Picker / MeasureBox / OCR / Open Editor wrapping below
-- Modes: **Fullscreen**, **Area**, **Color Picker**, **OCR** (select a region, recognized text is copied to clipboard — the screenshot itself is discarded), **Capture Window**, **Scroll**; **Capture Video** when tools are present
+- Compact **Capture Panel** with delay (0-20 s); startup width fits Fullscreen / Area / Window on one row, with Scroll / Video / Color Picker / MeasureBox / OCR / Open Editor wrapping below
+- Modes: **Fullscreen**, **Area**, **Color Picker**, **OCR** (select a region, recognized text is copied to clipboard - the screenshot itself is discarded), **Capture Window**, **Scroll**; **Capture Video** when tools are present
 - On Windows: Scroll uses Win32 PageDown (best-effort); Capture Video appears when `ffmpeg` is available
 - **Auto scroll capture** for long pages on Linux (scrollbar detect + stitch)
 - Post-capture: open editor, copy clipboard, or save to folder
 - **Capture Screen**: captures only the monitor the mouse is on (`Ctrl+Shift+S`) instead of the whole virtual desktop
-- **Same area**: `Ctrl+Shift+D` repeats the region captured last without dragging it again — a hotkey, no panel button
+- **Same area**: `Ctrl+Shift+D` repeats the region captured last without dragging it again - a hotkey, no panel button
 - Region overlay shows the **live selection size** and a **magnifier** with the cursor's screen coordinate, for pixel-exact edges
 - Global hotkeys (defaults include `Ctrl+Shift+A/W/F/S/D/V/P/R`; unavailable modes are not registered)
 - Wayland region capture via `grim` + `slurp` when available
-- **Black-screenshot recovery**: on some X11 stacks (virtual GPUs, compositors that stop painting the root window) Qt's own screen grab intermittently returns a valid but completely black image — the overlay froze a black desktop and the export was black. Snappix measures every grab **per screen** (one black monitor out of two used to pass, because the composed desktop still looked half full) and repeats the capture through an external tool (`ffmpeg` x11grab, `maim`, ImageMagick `import`, `gnome-screenshot`, or `grim` on Wayland) whenever a screen comes back empty or nearly empty, keeping the working tool for the rest of the session. Degraded captures are recorded in `~/.cache/snappix/crash.log`. Override the source under **View → Settings → Screenshot source** (`Automatic` / `Qt only` / `External tool only`)
-- **Autostart mode**: launching via the OS boot/login entry (`--autostart`) keeps Snappix tray-only — no Capture window, no restored Editor tabs; a normal manual start is unaffected
+- **Black-screenshot recovery**: on some X11 stacks (virtual GPUs, compositors that stop painting the root window) Qt's own screen grab intermittently returns a valid but completely black image - the overlay froze a black desktop and the export was black. Snappix measures every grab **per screen** (one black monitor out of two used to pass, because the composed desktop still looked half full) and repeats the capture through an external tool (`ffmpeg` x11grab, `maim`, ImageMagick `import`, `gnome-screenshot`, or `grim` on Wayland) whenever a screen comes back empty or nearly empty, keeping the working tool for the rest of the session. Degraded captures are recorded in `~/.cache/snappix/crash.log`. Override the source under **View → Settings → Screenshot source** (`Automatic` / `Qt only` / `External tool only`)
+- **Autostart mode**: launching via the OS boot/login entry (`--autostart`) keeps Snappix tray-only - no Capture window, no restored Editor tabs; a normal manual start is unaffected
 
 ### Video (X11)
 
@@ -251,18 +251,18 @@ above still come from tags pushed by hand.
 - **Video Editor** tab: playback canvas, vector toolbar (parity with image editor), scrubbable **timeline** with page navigation
 - Time-ranged annotations (Rectangle, Ellipse, Line, Arrow, Text, …) with draggable/resizable bars
 - Timeline: click anywhere sets the playhead; double-click and hold, then drag left/right to stretch/compress the visible time range (shows a resize cursor while held)
-- Click a track bar and press `Del` to remove that annotation — the timeline row and the object on the canvas both disappear in one undoable step; `↑`/`↓` walk the track rows, and after a delete the previous row is selected so you can keep pruning from the keyboard
+- Click a track bar and press `Del` to remove that annotation - the timeline row and the object on the canvas both disappear in one undoable step; `↑`/`↓` walk the track rows, and after a delete the previous row is selected so you can keep pruning from the keyboard
 - Effect summaries (`Fade In`, `Zoom Out`, …) are written inside the track bar on the right, where there is room, instead of squeezed into the narrow label column
-- `|◀` / `▶|` jump the playhead to the previous/next annotation, scrolling it into view — the practical way to navigate a long recording instead of paging through it
+- `|◀` / `▶|` jump the playhead to the previous/next annotation, scrolling it into view - the practical way to navigate a long recording instead of paging through it
 - MP4 export runs behind a cancellable progress dialog that follows ffmpeg's own encode progress
 - **GIF export** (`File → Export GIF...`) for short click-by-click instructions: a palette is generated from the clip so screen recordings do not band, and the width is capped (never enlarged)
 - Selection footer in **both** editors: `size(x/y):10x10px pos(x/y):30x20px`, whole pixels only, plus every corner for polyline/polygon/bent-arrow
 - **Editable vertices**: select a polyline, polygon, or bent arrow and drag any corner handle; the shape still moves as a whole when dragged from anywhere else. Hold **Shift** while dragging a corner to lock it to one axis
-- Copying a drawn object also puts a transparent picture of it on the system clipboard, so it can be pasted straight into any other application — in-app paste still uses the richer Snappix payload
+- Copying a drawn object also puts a transparent picture of it on the system clipboard, so it can be pasted straight into any other application - in-app paste still uses the richer Snappix payload
 - Videos may be up to **30 minutes** long; recordings, imported files, and opened projects beyond that are rejected with a "video is too long" message (a too-long recording is still kept on disk, and the dialog names its location)
-- **Entry/exit effects** per annotation: Fade, Zoom, and Slide, each applied at the object's start or end with its own duration — right-click a timeline bar → *Add Effect...*; applied effects are listed on the bar (e.g. `[Fade In, Zoom Out]`), render live in the editor preview, and are baked into the exported MP4 as stepped animation
+- **Entry/exit effects** per annotation: Fade, Zoom, and Slide, each applied at the object's start or end with its own duration - right-click a timeline bar → *Add Effect...*; applied effects are listed on the bar (e.g. `[Fade In, Zoom Out]`), render live in the editor preview, and are baked into the exported MP4 as stepped animation
 - Playback automatically rewinds to the start and re-arms the Play button once a clip finishes
-- Full menu parity with the Image editor where it makes sense for video: Duplicate, layer order (Bring Forward/Send Backward/Bring/Send to Front/Back), Copy/Paste Drawing Area, Scale Selection, Theme, Settings, Help (Flatten Annotations has no video equivalent — Export MP4 already burns annotations in permanently)
+- Full menu parity with the Image editor where it makes sense for video: Duplicate, layer order (Bring Forward/Send Backward/Bring/Send to Front/Back), Copy/Paste Drawing Area, Scale Selection, Theme, Settings, Help (Flatten Annotations has no video equivalent - Export MP4 already burns annotations in permanently)
 - Save a re-editable project (`.sfpv`) or export a flattened MP4 with annotations burned in
 
 ### Editor
@@ -272,7 +272,7 @@ above still come from tags pushed by hand.
 - Drawing tools: Select, Rectangle, Ellipse, Line, Arrow, Text, Step, Crop, Polyline, Polygon, Bent Arrow, …
 - Pixel tools: Rect/Ellipse/Lasso selection, Magic Wand, Brush, Eraser, Fill, Eyedropper
 - Redaction: **Blur**; background paint: **Bg Fill**; **OCR** region → clipboard
-- **Per-tool menus** (Thickness, Hard, Style) set the *default* for newly drawn objects — they no longer edit an existing selection
+- **Per-tool menus** (Thickness, Hard, Style) set the *default* for newly drawn objects - they no longer edit an existing selection
 - **Style panel**: selecting one drawn object shows its Thickness, Style, Radius (rectangles), and colors together, editable in place; hidden again on deselect or when multiple objects are selected (since they may have different settings)
 - Text tool menu: font, size, plain / box / bubble, spacing, padding
 - One-shot tools → return to Select; **double-click** locks a tool; **Esc** unlocks it again
@@ -283,12 +283,12 @@ above still come from tags pushed by hand.
 - **Two-finger zoom** on touchpads and touchscreens; `Ctrl`/`Shift` plus wheel zoom as well
 - `Esc` drops the current selection once nothing is being drawn
 - **Save** (`Ctrl+S`) writes an image by default: PNG is preselected, with JPEG, WebP, BMP, PDF, SVG and the editable project file in the same dialog. A typed extension wins over the drop-down, and saving again writes the same file without asking. "Save Project" keeps the annotations editable and has its own entry
-- **Elements panel** beside the canvas lists everything in the document, topmost first, with the background as the last entry. The marked entry is what Delete, Fill, Brush, and Blur apply to — with a picture in the foreground over a background, that question otherwise has no answer. Nothing selected means the background, as before; an element without pixels of its own says so instead of quietly hitting the background
+- **Elements panel** beside the canvas lists everything in the document, topmost first, with the background as the last entry. The marked entry is what Delete, Fill, Brush, and Blur apply to - with a picture in the foreground over a background, that question otherwise has no answer. Nothing selected means the background, as before; an element without pixels of its own says so instead of quietly hitting the background
 - **Cut Out of Element** (Edit menu): mark a region with Marquee, Lasso, or Magic Wand and remove it from the selected element only, leaving the picture underneath untouched
-- **Crop**: picking the tool frames the whole picture at once — the discarded area is dimmed, a thirds grid and corner brackets sit on the frame, and the resulting pixel size is shown live. Drag the frame or its eight handles, choose a fixed ratio from the tool menu (Free, Original, 1:1, 4:3, 3:2, 16:9, 9:16), then `Enter` to apply or `Esc` to cancel
-- **Freehand**: draw by dragging and keep an object you can select, move, and delete — with a **Smoothing** slider that rounds the corners live and stays adjustable, because the recorded stroke is never overwritten (the Brush still paints pixels)
+- **Crop**: picking the tool frames the whole picture at once - the discarded area is dimmed, a thirds grid and corner brackets sit on the frame, and the resulting pixel size is shown live. Drag the frame or its eight handles, choose a fixed ratio from the tool menu (Free, Original, 1:1, 4:3, 3:2, 16:9, 9:16), then `Enter` to apply or `Esc` to cancel
+- **Freehand**: draw by dragging and keep an object you can select, move, and delete - with a **Smoothing** slider that rounds the corners live and stays adjustable, because the recorded stroke is never overwritten (the Brush still paints pixels)
 - **Image Size...** (Edit menu): resize the whole document; geometry, stroke widths, and font sizes scale with it
-- **Pin to Screen** (View menu): keep the image floating above all windows as a reference — drag to move, wheel to zoom, `Esc` closes
+- **Pin to Screen** (View menu): keep the image floating above all windows as a reference - drag to move, wheel to zoom, `Esc` closes
 - **Drag Out** (Export tab) and Copy now also publish the image as a **PNG file**, so it can be dropped or pasted into a file manager, a mail, or an upload field
 - Export PNG / JPEG / PDF / SVG, batch export profiles
 - **Print preview** (File → Print, Ctrl+P): a sheet of paper (A3, A4, A5, Letter, Legal; portrait or landscape) with the picture on it. Choose *Color* or *Black & white* for the print job. Drag the picture to move it, pull a corner to resize it (the proportions stay), or type width, height and position in millimetres; *Fit to page*, *Fill page*, *Original size* and *Center* are one click. *Print* sends exactly what the preview shows to a printer, or to a PDF file (*Save as PDF…*)
@@ -299,7 +299,7 @@ above still come from tags pushed by hand.
 ### Session workspace
 
 - Unsaved image and video tabs persist in a configurable **workspace folder** (default `~/.snappix/`)
-- Closing Snappix restores all open tabs on the next launch — annotations, timeline, and tab titles included
+- Closing Snappix restores all open tabs on the next launch - annotations, timeline, and tab titles included
 - Closing a tab deletes that tab's workspace data; tabs with unsaved annotations ask via a Cancel / Close Tab dialog first
 - Auto-save every 30 s into the workspace
 - Closing the last tab closes the whole editor window
@@ -319,7 +319,7 @@ above still come from tags pushed by hand.
 
 ## Screenshots
 
-### Capture Panel — UI Overview
+### Capture Panel - UI Overview
 
 Labeled English callouts for the Capture window:
 
@@ -337,7 +337,7 @@ Labeled English callouts for the Capture window:
 
 ![Snappix Window Overlay](docs/screenshots/capture-window-preview.png)
 
-### Image Editor — UI Overview
+### Image Editor - UI Overview
 
 Labeled English callouts for the Editor window:
 
@@ -347,7 +347,7 @@ Labeled English callouts for the Editor window:
 
 ![Snappix Editor Window](docs/screenshots/editor-window.png)
 
-### Video Editor — UI Overview
+### Video Editor - UI Overview
 
 Labeled English callouts for the Video Editor window:
 
@@ -505,16 +505,16 @@ python3 run.py open --project ./example.sfp
 
 ZIP-based projects:
 
-- `manifest.json` — metadata and annotations
-- `assets/screenshot.png` — base image
-- optional `assets/image-*.png` — pasted images
+- `manifest.json` - metadata and annotations
+- `assets/screenshot.png` - base image
+- optional `assets/image-*.png` - pasted images
 
 ### Video projects (`.sfpv`)
 
 ZIP-based projects:
 
-- `manifest.json` — annotation timeline and metadata
-- `assets/source.mp4` — embedded source video (stored uncompressed)
+- `manifest.json` - annotation timeline and metadata
+- `assets/source.mp4` - embedded source video (stored uncompressed)
 
 Details: [Technical Documentation → Storage](docs/TECHNICAL.md#project-storage-sfp).
 

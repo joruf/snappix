@@ -10,8 +10,8 @@ Snappix is a Linux desktop app (Python 3.11+, PySide6 / Qt 6) with a controller-
 run.py (AppController)
 ├── CapturePanel + overlays (src/capture.py)
 ├── EditorHostWindow + tabbed editors (run.py)
-│   ├── EditorWindow tabs — image (src/editor_window.py)
-│   └── VideoEditorWindow tabs — video (src/video_editor_window.py)
+│   ├── EditorWindow tabs - image (src/editor_window.py)
+│   └── VideoEditorWindow tabs - video (src/video_editor_window.py)
 ├── System tray + settings (run.py, src/settings_dialog.py)
 ├── Config (src/config.py) + shortcuts (src/shortcuts.py)
 ├── Session workspace (src/session_recovery.py)
@@ -127,8 +127,8 @@ Before framebuffer grabs, the capture panel hides and the compositor is given a 
 
 ### Grab sources and the blank-grab fallback
 
-`QScreen.grabWindow(0)` is the fast path, but on some X11 stacks — virtual GPUs,
-and compositors that do not keep the root window painted — it returns a pixmap
+`QScreen.grabWindow(0)` is the fast path, but on some X11 stacks - virtual GPUs,
+and compositors that do not keep the root window painted - it returns a pixmap
 that is valid, not null, fully opaque, and **completely black**. Retrying does
 not help and no error is raised, so the old `isNull()` guard passed it straight
 into `RegionCaptureOverlay`: the overlay froze a black desktop and the export was
@@ -150,7 +150,7 @@ first result that has visible content (`src/desktop_grab.py`):
   the share of samples that are opaque and above `BLANK_LUMA_THRESHOLD`.
 - **Trust is decided per screen, not per composed image.** The failure is not
   always all-or-nothing: one monitor of two can come back black while the other
-  is fine, and the composed desktop then still looks 50 % full — which an
+  is fine, and the composed desktop then still looks 50 % full - which an
   emptiness check on the whole image happily accepts, freezing a half-black
   desktop into the overlay. `_compose_qt_desktop_grab()` therefore also reports
   the *emptiest* screen's share, and anything below
@@ -166,7 +166,7 @@ first result that has visible content (`src/desktop_grab.py`):
   backend and share. An intermittent failure leaves evidence instead of only a
   user report.
 - When *all* sources come back blank the image is still returned, with
-  `DesktopSnapshot.blank` set — a genuinely black desktop must stay capturable —
+  `DesktopSnapshot.blank` set - a genuinely black desktop must stay capturable -
   and `_warn_blank_capture_once()` explains the situation once per session.
 - `AppConfig.capture_backend` (`auto` / `qt` / `external`, View → Settings →
   Screenshot source) forces one side; `AppController._apply_capture_backend()`
@@ -197,7 +197,7 @@ and X11 lists it in `_NET_CLIENT_LIST_STACKING` even though it is click-through,
 `_x11_window_id_at_point()` used to return the overlay for every point: the
 highlight was drawn around the entire desktop and the frame disappeared onto the
 outermost screen edge. Ownership is decided by `_NET_WM_PID` (`_x11_window_pid()`,
-cached per window id) rather than by `winId()` — Qt recreates the native window
+cached per window id) rather than by `winId()` - Qt recreates the native window
 while showing it, so the id read in `__init__`/`showEvent` is not the one X lists.
 `exclude_hwnds` is still honored on both platforms and is what Windows relies on.
 
@@ -205,7 +205,7 @@ while showing it, so the id read in `__init__`/`showEvent` is not the one X list
 picking never covers pixels the capture will contain; the geometry label follows the
 same rule and flips below the window when there is no room above
 (`_label_y_outside()`). A window flush against a desktop edge has no outside on
-that side, so the frame is pulled back on screen there — visible beats
+that side, so the frame is pulled back on screen there - visible beats
 correct-but-invisible.
 
 On Wayland, window capture is not reliable; the UI recommends Area or Scroll.
@@ -235,7 +235,7 @@ every video entering the editor. `validate_video_duration()` and the shared
 `video_too_long_message()` live in `src/media_import.py` and gate three paths in
 `run.py`: finished recordings (`_recording_fits_editor_limit()`), video import,
 and opening a `.sfpv` project. Playback itself streams through `QMediaPlayer` and
-has no hard ceiling — the cap exists to keep timeline navigation and MP4 export
+has no hard ceiling - the cap exists to keep timeline navigation and MP4 export
 practical, so raising it is a one-constant change. A rejected recording is left
 on disk and its path is named in the warning dialog.
 
@@ -244,7 +244,7 @@ on disk and its path is named in the warning dialog.
 Most overlays handle Escape themselves. The Linux **window** and **scroll**
 pickers cannot: their `WindowCaptureOverlay` is `WindowTransparentForInput` so
 `xdotool selectwindow` can pick the window underneath, which also leaves no
-window of the app able to receive key events — `keyPressEvent`, `grabKeyboard()`,
+window of the app able to receive key events - `keyPressEvent`, `grabKeyboard()`,
 and the application-wide Escape `QShortcut` are all dead in that state. Both
 paths therefore run an `EscapeListener` (`src/global_hotkeys.py`) for the
 duration of the pick: a passive pynput listener that never suppresses the key
@@ -272,7 +272,7 @@ A new screenshot opens at its original size (100 %), scrolled to the top-left co
 
 ### Capture files
 
-A capture that opens as a tab is a file before the tab exists (`AppController._store_capture_file`, `_move_recording_to_capture_folder`); recordings leave the `tmp/` scratch folder for the capture folder when they finish. `src/capture_files.py` keeps a hidden index, `.snappix-captures.json`, in that folder: `{"files": [{"name", "kind", "recovery"}]}`. The index is the ownership record — only indexed files are restored as tabs, and only indexed files are ever deleted (`delete_capture` refuses anything else, and an entry name cannot leave the folder).
+A capture that opens as a tab is a file before the tab exists (`AppController._store_capture_file`, `_move_recording_to_capture_folder`); recordings leave the `tmp/` scratch folder for the capture folder when they finish. `src/capture_files.py` keeps a hidden index, `.snappix-captures.json`, in that folder: `{"files": [{"name", "kind", "recovery"}]}`. The index is the ownership record - only indexed files are restored as tabs, and only indexed files are ever deleted (`delete_capture` refuses anything else, and an entry name cannot leave the folder).
 
 | Event | Behavior |
 |-------|----------|
@@ -294,8 +294,8 @@ A video tab releases its player (`shutdown_playback`) before its file is deleted
 
 `AppController` owns `EditorHostWindow` (`objectName: editorHost`) with a closable `QTabWidget`. Each tab is either:
 
-- `EditorWindow` — image/screenshot editor (embedded `QMainWindow`)
-- `VideoEditorWindow` — video editor with timeline
+- `EditorWindow` - image/screenshot editor (embedded `QMainWindow`)
+- `VideoEditorWindow` - video editor with timeline
 
 Accent styling: `build_editor_accent_stylesheet(theme)` on the host; capture panel uses `build_capture_accent_stylesheet(theme)`.
 
@@ -313,7 +313,7 @@ Two constraints shape that code:
 - The host key bindings are `QShortcut` objects on the same window
   (`_install_host_editor_shortcuts()`). Giving the menu actions the same sequences
   would make Qt report an ambiguous shortcut and fire neither, so the binding is
-  only *rendered* — `_host_menu_label()` appends `"\t<hint>"`, which Qt draws in the
+  only *rendered* - `_host_menu_label()` appends `"\t<hint>"`, which Qt draws in the
   menu's shortcut column.
 - PySide hands the menu bar and its menus to Python ownership; dropping the
   references destroys the C++ objects and leaves titles that open nothing. They are
@@ -328,7 +328,7 @@ Two constraints shape that code:
 - Tool state machine, crop, pixel selection, soft brush buffer
 - **Never let an exception reach Qt's C++ stack.** `boundingRect`, `shape`, `paint`, and
   `itemChange` are called from inside Qt's render and event loops. A raising override
-  leaves PySide with no value to return to C++ and the process dies — the crash log
+  leaves PySide with no value to return to C++ and the process dies - the crash log
   reads `Error calling Python override of QGraphicsRectItem::boundingRect()` followed by
   `Fatal Python error: Segmentation fault`. Every such override in `shape_items.py`,
   `annotation_shapes.py`, `crop_item.py`, and `annotation_items.py` therefore carries a
@@ -340,10 +340,10 @@ Two constraints shape that code:
   `_syncing_layer_panel`, and `_syncing_history_list` all mean "ignore the next signal,
   it is only an echo of this update". Set without `finally`, a failure in between leaves
   them set for the session and the feature goes quiet: resize handles stop following the
-  annotation, layer controls stop applying, history entries stop restoring — no crash, no
+  annotation, layer controls stop applying, history entries stop restoring - no crash, no
   log, which is why it gets reported as "it sometimes goes weird".
   `tests/test_guard_flag_recovery.py` covers all three.
-- **Two text item classes**: `StyledTextItem` (plain/box/speech-bubble, `src/annotation_shapes.py`) and legacy `QGraphicsTextItem`. They share `font()` but *not* the setter — `set_font()` vs `setFont()` + `document().setDefaultFont()`. Always go through `apply_text_item_font()`; calling `setFont` on a `StyledTextItem` raises `AttributeError`, and the resize paths run inside Qt virtual overrides where that unwinds through C++ and segfaults the process a few events later. `CropSelectionItem._notify_geometry_changed()` now contains any callback failure and reports it via `crash_log.log_exception()` instead of letting it reach C++
+- **Two text item classes**: `StyledTextItem` (plain/box/speech-bubble, `src/annotation_shapes.py`) and legacy `QGraphicsTextItem`. They share `font()` but *not* the setter - `set_font()` vs `setFont()` + `document().setDefaultFont()`. Always go through `apply_text_item_font()`; calling `setFont` on a `StyledTextItem` raises `AttributeError`, and the resize paths run inside Qt virtual overrides where that unwinds through C++ and segfaults the process a few events later. `CropSelectionItem._notify_geometry_changed()` now contains any callback failure and reports it via `crash_log.log_exception()` instead of letting it reach C++
 - Document footer payload when nothing is selected (`type: document`)
 - Rubber-band preview for polyline/polygon/bent-arrow path tools
 
@@ -359,9 +359,9 @@ Two constraints shape that code:
 `TimelineWidget`:
 
 - One row per annotation; draggable/resizable time-range bars (`ROW_HEIGHT` 20px)
-- Painted entirely from `get_theme_colors()` tokens — ruler `surface_alt`, label column `surface`, track `window_bg`, grid `border`, ticks `text_muted`, selection `accent`. It previously hardcoded dark grays, which left it a near-black slab on the light and sepia themes.
+- Painted entirely from `get_theme_colors()` tokens - ruler `surface_alt`, label column `surface`, track `window_bg`, grid `border`, ticks `text_muted`, selection `accent`. It previously hardcoded dark grays, which left it a near-black slab on the light and sepia themes.
 - The playhead is deliberately achromatic (`timeline_playhead` over `timeline_playhead_halo`) with a handle in the ruler: every hue in `STYLE_PALETTE_COLORS` belongs to user content, and `DEFAULT_STROKE_COLOR` (`#e74c3c`) used to *be* the playhead color, so the playhead vanished inside the most common bar. Halo-over-core keeps it above WCAG 1.4.11's 3:1 against any bar underneath.
-- Bar fills and borders run through `ensure_min_contrast()` (`src/color_contrast.py`) against the track, so an annotation colored close to the surface — a text object's dark navy on the dark themes — cannot sink into it and read as disabled. The tint alpha is applied *before* measuring; lifting the opaque color first lets the blend drag contrast back under the threshold.
+- Bar fills and borders run through `ensure_min_contrast()` (`src/color_contrast.py`) against the track, so an annotation colored close to the surface - a text object's dark navy on the dark themes - cannot sink into it and read as disabled. The tint alpha is applied *before* measuring; lifting the opaque color first lets the blend drag contrast back under the threshold.
 - Selecting a bar and pressing `Del` emits `annotation_delete_requested`; `VideoEditorWindow` routes it to `VideoCanvas.delete_annotations_by_ids()` and pushes one history step, so row and canvas object are removed together. The widget uses `StrongFocus` so the key reaches it after a click.
 - Because the timeline takes click focus, `VideoEditorWindow.keyPressEvent()` re-offers `CANVAS_FALLBACK_KEYS` (`Esc`, `Return`/`Enter`, `Del`) to `VideoCanvas` when they bubble up unhandled. Without that, clicking the timeline would strand the canvas's cancel-draw / finalize-polygon / delete-selection keys until the canvas was clicked again.
 - Full-width track area; page-based pan (`◀` / `▶`, Ctrl+drag, Ctrl+wheel zoom)
@@ -382,14 +382,14 @@ so handles at the outline are not clipped.
 Triangle is *not* vertex-editable: it is a `PathShapeItem` inscribed in a
 bounding rect (`build_triangle_path()`), so its corners are derived from
 `x/y/width/height` and it has no per-vertex data to store. Making it freely
-editable means giving it a points payload plus load/save/export handling — a
+editable means giving it a points payload plus load/save/export handling - a
 data-model change, not a UI tweak.
 
 ### Selection footer
 
 `format_selection_info()` (`src/editor_window.py`) renders both editors' status
-bars via `src/selection_info.py`. Geometry is reported as whole pixels —
-`size(x/y):10x10px pos(x/y):30x20px` — because fractional values were scene-math
+bars via `src/selection_info.py`. Geometry is reported as whole pixels -
+`size(x/y):10x10px pos(x/y):30x20px` - because fractional values were scene-math
 noise, not something a user can act on. Vertex shapes additionally list their
 corners, truncated past `MAX_LISTED_VERTICES` so a traced polyline cannot push
 the rest of the bar out of view. `VideoCanvas._refresh_selection_style()` emits
@@ -432,7 +432,7 @@ Stored in `config.json` and restored on tool switch / editor open:
 | `tool_brush_hardness` | brush, eraser | Tool popup **Hard** |
 | `tool_stroke_styles` | rect, ellipse, line, arrow, … | Tool popup **Style** |
 
-Tool popups (Thickness/Style/Radius) only ever set the tool's default for newly drawn objects — they no longer edit a live selection. Editing an existing object's thickness/style/(rect) radius happens via the **Style property tab** instead, alongside its colors; that tab shows only a single selected object's settings and hides entirely when nothing, or more than one object, is selected. Both `EditorWindow` and `VideoVectorToolbar` implement this the same way (`_SHAPE_THICKNESS_SELECTION_TYPES` / `_SHAPE_STYLE_SELECTION_TYPES` / `_SHAPE_RADIUS_SELECTION_TYPES`, kept in sync by `tests/test_editor_video_parity.py`). Brush/eraser hardness has no selectable object to re-edit (baked into raster pixels at draw time), so it stays tool-default-only in both editors.
+Tool popups (Thickness/Style/Radius) only ever set the tool's default for newly drawn objects - they no longer edit a live selection. Editing an existing object's thickness/style/(rect) radius happens via the **Style property tab** instead, alongside its colors; that tab shows only a single selected object's settings and hides entirely when nothing, or more than one object, is selected. Both `EditorWindow` and `VideoVectorToolbar` implement this the same way (`_SHAPE_THICKNESS_SELECTION_TYPES` / `_SHAPE_STYLE_SELECTION_TYPES` / `_SHAPE_RADIUS_SELECTION_TYPES`, kept in sync by `tests/test_editor_video_parity.py`). Brush/eraser hardness has no selectable object to re-edit (baked into raster pixels at draw time), so it stays tool-default-only in both editors.
 
 ### History and autosave
 
@@ -491,7 +491,7 @@ Zero-Python entry points: `Snappix.bat` (Windows) and `snappix.sh` (Linux) downl
 3. Record **only newly installed** packages in `install-manifest.json`.
 4. Ensure project-local uv + managed Python 3.12, create `.venv`, and `uv pip install -r requirements.txt`.
 5. Record created `.venv`, `.snappix-runtime`, and user integration files (desktop entries, icons, autostart).
-6. In a checkout, set `core.hooksPath = .githooks` so the version hook runs — unless a different hooks path is already configured, which is left alone.
+6. In a checkout, set `core.hooksPath = .githooks` so the version hook runs - unless a different hooks path is already configured, which is left alone.
 
 ### Uninstaller (`uninstall_dependencies.py`)
 
@@ -512,7 +512,7 @@ Pre-existing system packages are never recorded and never removed.
 |-------|------|-------|
 | `annotation_type` | str | `rect`, `ellipse`, `line`, `arrow`, `text`, `image`, `step`, … |
 | `x`, `y`, `width`, `height` | float | Scene geometry |
-| `stroke_rgba`, `fill_rgba` | list[int] | RGBA 0–255 |
+| `stroke_rgba`, `fill_rgba` | list[int] | RGBA 0-255 |
 | `stroke_width` | float | `0` → NoPen for shapes/text borders |
 | `text` / `font_*` | various | Text / step content |
 | `payload` | dict | `stroke_style`, `text_style`, `z_index`, `step_number`, transforms, `image_png_base64` |
@@ -663,7 +663,7 @@ Path: `~/.config/snappix/config.json`
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `autostart_enabled` | bool | `false` | XDG autostart; the generated autostart entry launches with `--autostart`, which keeps the app tray-only (no Capture window, no restored Editor tabs) — see `run.py:_autostart_login_exec_command` / `AppController(autostart_launch=...)` |
+| `autostart_enabled` | bool | `false` | XDG autostart; the generated autostart entry launches with `--autostart`, which keeps the app tray-only (no Capture window, no restored Editor tabs) - see `run.py:_autostart_login_exec_command` / `AppController(autostart_launch=...)` |
 | `theme` | str | `"dark"` | `dark` / `light` / `slate` / `sepia` |
 | `hotkeys_enabled` | bool | `true` | Global shortcuts |
 | `hotkey_capture_region` | str | `ctrl+shift+a` | Area hotkey |

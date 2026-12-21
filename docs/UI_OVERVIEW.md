@@ -8,7 +8,7 @@ English labeled screenshots of the Capture and Editor windows. Regenerate with:
 
 ## Capture Panel
 
-![Capture Panel — UI Overview](screenshots/capture-panel-annotated.png)
+![Capture Panel - UI Overview](screenshots/capture-panel-annotated.png)
 
 | Label | What it does |
 | --- | --- |
@@ -24,7 +24,7 @@ Hover any control in the live app for a short English tooltip.
 
 ## Image Editor
 
-![Image Editor — UI Overview](screenshots/editor-window-annotated.png)
+![Image Editor - UI Overview](screenshots/editor-window-annotated.png)
 
 | Label | What it does |
 | --- | --- |
@@ -43,7 +43,7 @@ Hover toolbar buttons and property controls for English tooltips.
 
 ## Video Editor
 
-![Video Editor — UI Overview](screenshots/video-editor-annotated.png)
+![Video Editor - UI Overview](screenshots/video-editor-annotated.png)
 
 | Label | What it does |
 | --- | --- |
@@ -81,19 +81,19 @@ file rather than the document itself.
 The presentation frame runs last, on the finished image, so it applies to every export
 format at once. Padding is a percentage of the longer edge, which keeps one setting
 looking the same on a small crop and on a full-screen capture. Aspect presets letterbox
-rather than crop — the frame only ever grows.
+rather than crop - the frame only ever grows.
 
 ## Annotation Halo
 
 `Halo` in the Edit tab draws a contrasting outline behind the selected annotation, so a
 red arrow stays readable on a red banner. The annotation keeps its exact color; it only
 gains an edge. The outline is white behind dark annotations and black behind light ones,
-picked by WCAG contrast against the annotation itself — which means either the halo or
+picked by WCAG contrast against the annotation itself - which means either the halo or
 the annotation always separates from whatever is underneath.
 
 The halo is **off by default**. With nothing selected, the
 checkbox states what the next annotation will look like; with something selected, it shows
 and changes that object.
 
-Projects saved before this existed keep the look they were saved with — restoring a file
+Projects saved before this existed keep the look they were saved with - restoring a file
 never adds a halo that was not in it.
