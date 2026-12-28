@@ -701,6 +701,8 @@ Four themes share one token system (`ThemeColors`); light-family themes include 
 
 Reliable on X11; Wayland depends on the compositor.
 
+The Print key is bound to `capture_region_clipboard` and is not configurable. It selects an area without delay and only copies the image (`AppController.start_capture(..., to_clipboard=True)`): no editor tab, no file, no minimizing, no focus change. pynput reports Print even while modifiers are held, so the controller ignores those presses. The listener does not consume the key, so a desktop binding for plain Print has to be removed (Cinnamon: `gsettings set org.cinnamon.desktop.keybindings.media-keys screenshot "[]"`; Windows 11: turn off the Snipping Tool option for the Print screen key).
+
 ## Platform Support
 
 | Feature | X11 | Wayland | Windows |

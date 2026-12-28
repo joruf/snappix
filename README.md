@@ -237,6 +237,7 @@ above still come from tags pushed by hand.
 - **Capture Screen**: captures only the monitor the mouse is on (`Ctrl+Shift+S`) instead of the whole virtual desktop
 - **Same area**: `Ctrl+Shift+D` repeats the region captured last without dragging it again - a hotkey, no panel button
 - Region overlay shows the **live selection size** and a **magnifier** with the cursor's screen coordinate, for pixel-exact edges
+- **Print key (PrtScn)**: starts the area selection at once (no delay) and only copies the result to the clipboard, so `Ctrl+V` pastes it elsewhere. No editor tab, no file, and the focus stays with your application. Active while global hotkeys are enabled. The desktop may bind the key too: on Cinnamon run `gsettings set org.cinnamon.desktop.keybindings.media-keys screenshot "[]"` (undo with `gsettings reset ...`), on Windows 11 turn off *Use the Print screen key to open screen capture*
 - Global hotkeys (defaults include `Ctrl+Shift+A/W/F/S/D/V/P/R`; unavailable modes are not registered)
 - Wayland region capture via `grim` + `slurp` when available
 - **Black-screenshot recovery**: on some X11 stacks (virtual GPUs, compositors that stop painting the root window) Qt's own screen grab intermittently returns a valid but completely black image - the overlay froze a black desktop and the export was black. Snappix measures every grab **per screen** (one black monitor out of two used to pass, because the composed desktop still looked half full) and repeats the capture through an external tool (`ffmpeg` x11grab, `maim`, ImageMagick `import`, `gnome-screenshot`, or `grim` on Wayland) whenever a screen comes back empty or nearly empty, keeping the working tool for the rest of the session. Degraded captures are recorded in `~/.cache/snappix/crash.log`. Override the source under **View → Settings → Screenshot source** (`Automatic` / `Qt only` / `External tool only`)
@@ -570,6 +571,7 @@ Focused suites lock UX and platform contracts that have regressed before. Prefer
 | Area | Module | What must stay true |
 |------|--------|---------------------|
 | **Copy feedback (Ctrl+C)** | `tests/test_copy_feedback.py` | Every Ctrl+C path (pixel selection, selected annotation, full drawing area, Copy Drawing Area) shows the short dashed animated outline around the copied place; animation advances and clears itself. |
+| **Print key** | `tests/test_post_capture_handling.py`, `tests/test_global_hotkeys.py` | Print selects an area and only copies it (no tab, no file, no focus change); modified Print keys are ignored; other hotkeys keep the post-capture setting. |
 | **Region cutout copy/paste** | `tests/test_selection_cutout_paste.py` | Marked region wins over whole-tab copy; cutout pastes repeatedly with cascade offset; Ctrl+C still flashes feedback. |
 | **Annotation clipboard** | `tests/test_editor_multi_select_clipboard.py` | Multi-select copy prefers the selection; clipboard also carries a picture for other apps. |
 | **Cross-platform paths** | `tests/test_paths.py`, `tests/test_cross_platform_contract.py` | Linux XDG / Windows APPDATA contracts stay green on both CI OSes (path checks use `Path` parts, not slash-only strings). |

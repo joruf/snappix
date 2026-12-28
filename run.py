@@ -1203,6 +1203,10 @@ class AppController:
         if self._capture_in_progress:
             return
 
+        if action == "capture_region_clipboard":
+            self._start_print_key_capture()
+            return
+
         if action == "measure_box":
             self.start_measure_box()
             return
@@ -1223,6 +1227,38 @@ class AppController:
             delay_seconds=int(self.capture_panel.delay_slider.value()),
         )
         self.start_capture(request)
+
+    def _start_print_key_capture(self) -> None:
+        """
+        Selects an area at once and copies it to the clipboard (Print key).
+
+        The listener also reports Print while a modifier is held. Those
+        combinations belong to the desktop, so they are ignored here.
+
+        Returns:
+            None
+        """
+
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QGuiApplication
+
+        from src.capture import CaptureMode, CaptureRequest
+
+        if self._recording_in_progress:
+            return
+        held = QGuiApplication.queryKeyboardModifiers()
+        if held & (
+            Qt.KeyboardModifier.ControlModifier
+            | Qt.KeyboardModifier.ShiftModifier
+            | Qt.KeyboardModifier.AltModifier
+            | Qt.KeyboardModifier.MetaModifier
+        ):
+            return
+
+        self.start_capture(
+            CaptureRequest(mode=CaptureMode.REGION, delay_seconds=0),
+            to_clipboard=True,
+        )
 
     def start_video_capture(self) -> None:
         """
@@ -1800,8 +1836,6 @@ class AppController:
             None
         """
 
-        from PySide6.QtGui import QGuiApplication
-
         if pixmap.isNull():
             self._QMessageBox.warning(
                 self.capture_panel,
@@ -1813,15 +1847,8 @@ class AppController:
 
         action = self.config.post_capture_action
         if action == POST_CAPTURE_CLIPBOARD:
-            QGuiApplication.clipboard().setPixmap(pixmap)
             self.capture_panel.show()
-            if self._tray_available and self.tray_icon.isVisible():
-                self.tray_icon.showMessage(
-                    APP_NAME,
-                    "Screenshot copied to clipboard.",
-                    self.tray_icon.MessageIcon.Information,
-                    2200,
-                )
+            self._copy_capture_to_clipboard(pixmap)
             return
 
         if action == POST_CAPTURE_SAVE:
@@ -1849,6 +1876,43 @@ class AppController:
             capture_file=self._store_capture_file(pixmap),
         )
         self.capture_panel.show()
+
+    def _copy_capture_to_clipboard(self, pixmap) -> None:
+        """
+        Puts one screenshot on the clipboard and says so in the tray.
+
+        Args:
+            pixmap: Captured screenshot pixmap.
+
+        Returns:
+            None
+        """
+
+        from PySide6.QtGui import QGuiApplication
+
+        QGuiApplication.clipboard().setPixmap(pixmap)
+        if self._tray_available and self.tray_icon.isVisible():
+            self.tray_icon.showMessage(
+                APP_NAME,
+                "Screenshot copied to clipboard.",
+                self.tray_icon.MessageIcon.Information,
+                2200,
+            )
+
+    def _show_capture_panel_without_focus(self) -> None:
+        """
+        Shows the capture panel again while another application keeps the focus.
+
+        Returns:
+            None
+        """
+
+        from PySide6.QtCore import Qt
+
+        attribute = Qt.WidgetAttribute.WA_ShowWithoutActivating
+        self.capture_panel.setAttribute(attribute, True)
+        self.capture_panel.show()
+        self.capture_panel.setAttribute(attribute, False)
 
     def _store_capture_file(self, pixmap) -> str:
         """
@@ -2963,12 +3027,14 @@ class AppController:
         )
         editor.load_video_project_model(project_model, project_path)
 
-    def start_capture(self, request: CaptureRequest) -> None:
+    def start_capture(self, request: CaptureRequest, to_clipboard: bool = False) -> None:
         """
         Starts screenshot capture sequence.
 
         Args:
             request: Capture request payload.
+            to_clipboard: Only copy the result, whatever the post-capture
+                setting says, and leave the windows and the focus as they were.
 
         Returns:
             None
@@ -2980,16 +3046,27 @@ class AppController:
             return
 
         self._capture_in_progress = True
+        panel_was_visible = to_clipboard and self.capture_panel.isVisible()
         self._hide_windows_for_capture()
-        self._minimize_editor_for_capture()
+        if not to_clipboard:
+            self._minimize_editor_for_capture()
 
         def on_capture_done(pixmap) -> None:
             self._capture_in_progress = False
+            if to_clipboard and not pixmap.isNull():
+                if panel_was_visible:
+                    self._show_capture_panel_without_focus()
+                self._copy_capture_to_clipboard(pixmap)
+                return
             self._restore_editor_after_capture()
             self._handle_capture_result(pixmap)
 
         def on_capture_cancelled() -> None:
             self._capture_in_progress = False
+            if to_clipboard:
+                if panel_was_visible:
+                    self._show_capture_panel_without_focus()
+                return
             self._restore_editor_after_capture()
             self.capture_panel.show()
             self.capture_panel.raise_()

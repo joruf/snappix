@@ -8,13 +8,16 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from src.config import POST_CAPTURE_CLIPBOARD, POST_CAPTURE_SAVE
+from src.global_hotkeys import PRINT_KEY_ACTION
 from src.post_capture_service import DEFAULT_FILENAME_TEMPLATE
 
 try:
-    from PySide6.QtGui import QColor, QPixmap
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QColor, QGuiApplication, QPixmap
+    from src.capture import CaptureMode
     from tests.qt_test_utils import ensure_qapp
 
     PYSIDE6_AVAILABLE = True
@@ -182,6 +185,168 @@ class TestCapturePanelToTray(unittest.TestCase):
         controller.capture_panel.hide.assert_called_once()
         controller._save_editor_session.assert_called_once()
         controller.tray_icon.showMessage.assert_not_called()
+
+
+@unittest.skipUnless(PYSIDE6_AVAILABLE, "PySide6 is required for post-capture handling tests")
+class TestPrintKeyCapture(unittest.TestCase):
+    """
+    Verifies the Print key: select an area, copy it, disturb nothing else.
+    """
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        """
+        Ensures a Qt application exists for QPixmap/clipboard operations.
+        """
+
+        cls._app = ensure_qapp()
+
+    def setUp(self) -> None:
+        """
+        Starts every test with an empty clipboard.
+        """
+
+        QGuiApplication.clipboard().clear()
+
+    def _controller(self, *, panel_visible: bool = False):
+        """
+        Builds a controller whose setting says "open in editor".
+
+        Args:
+            panel_visible: Whether the capture panel is showing.
+
+        Returns:
+            AppController: Bare controller.
+        """
+
+        controller = _make_controller(post_capture_action="editor")
+        controller.capture_panel.isVisible.return_value = panel_visible
+        controller._capture_in_progress = False
+        controller._recording_in_progress = False
+        controller._minimize_editor_for_capture = MagicMock()
+        controller._restore_editor_after_capture = MagicMock()
+        controller._save_capture_pixmap = MagicMock()
+        return controller
+
+    def _press(self, controller, action: str = PRINT_KEY_ACTION, held=None):
+        """
+        Fires one global hotkey and returns the capture it started.
+
+        Args:
+            controller: Controller under test.
+            action: Hotkey action identifier.
+            held: Keyboard modifiers reported as held down.
+
+        Returns:
+            MagicMock: Patched ``execute_capture_request``.
+        """
+
+        held = Qt.KeyboardModifier.NoModifier if held is None else held
+        with patch("src.capture.execute_capture_request") as execute, patch.object(
+            QGuiApplication, "queryKeyboardModifiers", return_value=held
+        ):
+            controller._on_global_hotkey(action)
+        return execute
+
+    def _shot(self) -> QPixmap:
+        """
+        Returns:
+            QPixmap: Small solid test image.
+        """
+
+        pixmap = QPixmap(12, 8)
+        pixmap.fill(QColor(255, 0, 0))
+        return pixmap
+
+    def test_selects_an_area_at_once_and_only_copies_it(self) -> None:
+        """
+        Ensures no delay, no editor tab, no file and no window changes.
+        """
+
+        controller = self._controller()
+
+        request = self._press(controller).call_args.kwargs
+        request["on_capture"](self._shot())
+
+        self.assertEqual(request["request"].mode, CaptureMode.REGION)
+        self.assertEqual(request["request"].delay_seconds, 0)
+        self.assertEqual(QGuiApplication.clipboard().pixmap().size().width(), 12)
+        controller._create_editor_tab.assert_not_called()
+        controller._save_capture_pixmap.assert_not_called()
+        controller._minimize_editor_for_capture.assert_not_called()
+        controller._restore_editor_after_capture.assert_not_called()
+        controller.capture_panel.show.assert_not_called()
+        controller.tray_icon.showMessage.assert_called_once()
+        self.assertFalse(controller._capture_in_progress)
+
+    def test_a_visible_panel_returns_without_taking_focus(self) -> None:
+        """
+        Ensures the panel comes back non-activating.
+        """
+
+        controller = self._controller(panel_visible=True)
+
+        self._press(controller).call_args.kwargs["on_capture"](self._shot())
+
+        controller.capture_panel.show.assert_called_once()
+        controller.capture_panel.raise_.assert_not_called()
+        controller.capture_panel.setAttribute.assert_any_call(
+            Qt.WidgetAttribute.WA_ShowWithoutActivating, True
+        )
+
+    def test_cancel_keeps_the_clipboard(self) -> None:
+        """
+        Ensures Escape leaves the clipboard and a hidden panel alone.
+        """
+
+        controller = self._controller()
+        QGuiApplication.clipboard().setText("before")
+
+        self._press(controller).call_args.kwargs["on_cancel"]()
+
+        self.assertEqual(QGuiApplication.clipboard().text(), "before")
+        controller.capture_panel.show.assert_not_called()
+        self.assertFalse(controller._capture_in_progress)
+
+    def test_modified_print_keys_belong_to_the_desktop(self) -> None:
+        """
+        Ensures Ctrl/Shift/Alt/Super + Print start nothing.
+        """
+
+        for held in (
+            Qt.KeyboardModifier.ControlModifier,
+            Qt.KeyboardModifier.ShiftModifier,
+            Qt.KeyboardModifier.AltModifier,
+            Qt.KeyboardModifier.MetaModifier,
+        ):
+            with self.subTest(held=held):
+                self._press(self._controller(), held=held).assert_not_called()
+
+    def test_ignored_while_recording(self) -> None:
+        """
+        Ensures the Print key does nothing during a recording.
+        """
+
+        controller = self._controller()
+        controller._recording_in_progress = True
+
+        self._press(controller).assert_not_called()
+
+    def test_other_area_hotkey_still_opens_the_editor(self) -> None:
+        """
+        Ensures the configured area hotkey keeps its post-capture action.
+        """
+
+        controller = self._controller()
+        controller.capture_panel.delay_slider.value.return_value = 3
+        controller._store_capture_file = MagicMock(return_value="")
+
+        request = self._press(controller, "capture_region").call_args.kwargs
+        request["on_capture"](self._shot())
+
+        self.assertEqual(request["request"].delay_seconds, 3)
+        controller._minimize_editor_for_capture.assert_called_once()
+        controller._create_editor_tab.assert_called_once()
 
 
 if __name__ == "__main__":

@@ -35,6 +35,12 @@ _MODIFIER_ALIASES = {
 }
 
 
+# The Print key (PrtScn) is fixed, not configurable: it always selects an area
+# and copies it to the clipboard.
+PRINT_KEY_SPEC = "<print_screen>"
+PRINT_KEY_ACTION = "capture_region_clipboard"
+
+
 class HotkeyBridge(QObject):
     """
     Forwards global hotkey callbacks to the Qt main thread.
@@ -169,6 +175,8 @@ class GlobalHotkeyManager:
         # whatever application has focus as normal; the callback itself is a
         # no-op unless a recording is actually in progress.
         mapping.setdefault("<esc>", self._make_callback("recording_stop"))
+
+        mapping[PRINT_KEY_SPEC] = self._make_callback(PRINT_KEY_ACTION)
 
         if not mapping:
             self._last_error = "No valid global hotkeys were configured."
