@@ -69,6 +69,15 @@ VALID_STROKE_STYLES = frozenset({"solid", "dash", "dot", "dash_dot"})
 DEFAULT_STROKE_STYLE = "solid"
 
 DEFAULT_RESIZE_HANDLE_SIZE = 10
+# Minutes a minimized window waits before it moves to the tray; 0 means never.
+HIDE_TO_TRAY_CHOICES = {
+    0: "Never",
+    1: "After 1 minute",
+    5: "After 5 minutes",
+    10: "After 10 minutes",
+    30: "After 30 minutes",
+    60: "After 1 hour",
+}
 MIN_RESIZE_HANDLE_SIZE = 6
 MAX_RESIZE_HANDLE_SIZE = 24
 DEFAULT_RESIZE_HANDLE_POSITION = "center"
@@ -77,6 +86,24 @@ RESIZE_HANDLE_POSITIONS: dict[str, str] = {
     "inside": "Inside selection",
     "outside": "Outside selection",
 }
+
+
+def normalize_hide_to_tray_minutes(value: object) -> int:
+    """
+    Limits the tray delay to one of the offered choices.
+
+    Args:
+        value: Stored or selected number of minutes.
+
+    Returns:
+        int: A key of ``HIDE_TO_TRAY_CHOICES``; 0 (never) for anything else.
+    """
+
+    try:
+        minutes = int(value)
+    except (TypeError, ValueError):
+        return 0
+    return minutes if minutes in HIDE_TO_TRAY_CHOICES else 0
 
 
 def normalize_resize_handle_size(value: object) -> int:
@@ -606,6 +633,8 @@ class AppConfig:
         auto_crop_on_shrink: Whether unused canvas margins are cropped automatically.
         resize_handle_size: Pixel size of selection resize overlay handles.
         resize_handle_position: Handle placement relative to the selection border.
+        hide_to_tray_minutes: Minutes a minimized window waits before it is
+            hidden into the system tray; 0 keeps it in the taskbar.
         editor_shortcuts: Optional overrides for editor keyboard shortcuts.
         tool_stroke_widths: Default stroke/brush widths per drawing tool (0–64;
             brush/eraser stay at least 1).
@@ -640,6 +669,7 @@ class AppConfig:
     auto_crop_on_shrink: bool = True
     resize_handle_size: int = DEFAULT_RESIZE_HANDLE_SIZE
     resize_handle_position: str = DEFAULT_RESIZE_HANDLE_POSITION
+    hide_to_tray_minutes: int = 0
     editor_shortcuts: dict[str, str] = None
     tool_stroke_widths: dict[str, int] = None
     tool_brush_hardness: dict[str, int] = None
@@ -792,6 +822,9 @@ class ConfigManager:
             resize_handle_position=normalize_resize_handle_position(
                 payload.get("resize_handle_position", DEFAULT_RESIZE_HANDLE_POSITION)
             ),
+            hide_to_tray_minutes=normalize_hide_to_tray_minutes(
+                payload.get("hide_to_tray_minutes", 0)
+            ),
             editor_shortcuts=normalize_editor_shortcuts(
                 sanitize_editor_shortcut_map(
                     payload.get("editor_shortcuts")
@@ -867,6 +900,9 @@ class ConfigManager:
             "resize_handle_size": normalize_resize_handle_size(config.resize_handle_size),
             "resize_handle_position": normalize_resize_handle_position(
                 config.resize_handle_position
+            ),
+            "hide_to_tray_minutes": normalize_hide_to_tray_minutes(
+                config.hide_to_tray_minutes
             ),
             "editor_shortcuts": normalize_editor_shortcuts(
                 sanitize_editor_shortcut_map(config.editor_shortcuts)

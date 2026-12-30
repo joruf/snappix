@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSpinBox,
+    QSystemTrayIcon,
     QTabWidget,
     QTableWidget,
     QTableWidgetItem,
@@ -32,12 +33,14 @@ from PySide6.QtWidgets import (
 from src.config import (
     CAPTURE_BACKENDS,
     DEFAULT_HOTKEY_MEASURE_BOX,
+    HIDE_TO_TRAY_CHOICES,
     POST_CAPTURE_ACTIONS,
     AppConfig,
     default_capture_save_directory,
     default_workspace_directory,
     normalize_capture_backend,
     normalize_filename_template,
+    normalize_hide_to_tray_minutes,
     normalize_hotkey_spec,
     normalize_post_capture_action,
     normalize_resize_handle_position,
@@ -289,6 +292,29 @@ class SettingsDialog(QDialog):
         form.addRow(
             self._option_label("after_capture", "After capture:"),
             self.post_capture_combo,
+        )
+
+        self.hide_to_tray_combo = QComboBox()
+        for minutes, label in HIDE_TO_TRAY_CHOICES.items():
+            self.hide_to_tray_combo.addItem(label, minutes)
+        self.hide_to_tray_combo.setCurrentIndex(
+            self.hide_to_tray_combo.findData(
+                normalize_hide_to_tray_minutes(config.hide_to_tray_minutes)
+            )
+        )
+        if QSystemTrayIcon.isSystemTrayAvailable():
+            self.hide_to_tray_combo.setToolTip(
+                "A minimized Capture panel or Editor leaves the taskbar after this "
+                "time and stays reachable through the tray icon."
+            )
+        else:
+            self.hide_to_tray_combo.setEnabled(False)
+            self.hide_to_tray_combo.setToolTip(
+                "This desktop has no system tray, so windows stay in the taskbar."
+            )
+        form.addRow(
+            self._option_label("hide_to_tray", "Hide to tray when unused:"),
+            self.hide_to_tray_combo,
         )
 
         self.language_combo = QComboBox()
@@ -744,6 +770,9 @@ class SettingsDialog(QDialog):
                 self.hotkey_recording_stop_edit.text()
             ),
             hotkey_measure_box=normalize_hotkey_spec(self.hotkey_measure_box_edit.text()),
+            hide_to_tray_minutes=normalize_hide_to_tray_minutes(
+                self.hide_to_tray_combo.currentData()
+            ),
             post_capture_action=normalize_post_capture_action(
                 str(self.post_capture_combo.currentData())
             ),

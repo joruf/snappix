@@ -41,6 +41,7 @@ def build_settings_icon(icon_id: str, *, size: int = 18) -> QIcon:
         "pause_resume": _paint_pause_resume,
         "stop_recording": _paint_stop_recording,
         "after_capture": _paint_after_capture,
+        "hide_to_tray": _paint_hide_to_tray,
         "language": _paint_language,
         "screenshot_source": _paint_screenshot_source,
         "canvas": _paint_canvas,
@@ -218,6 +219,19 @@ def _paint_after_capture(painter: QPainter) -> None:
     painter.setPen(Qt.PenStyle.NoPen)
     painter.drawPolygon(
         QPolygonF([QPointF(14.0, 6.5), QPointF(16.5, 9.0), QPointF(14.0, 11.5)])
+    )
+
+
+def _paint_hide_to_tray(painter: QPainter) -> None:
+    painter.setPen(_stroke(1.4))
+    painter.setBrush(QBrush(_ACCENT_FILL))
+    painter.drawRoundedRect(QRectF(2.5, 11.0, 13.0, 4.5), 1.0, 1.0)
+    painter.setPen(_accent(1.5))
+    painter.drawLine(QPointF(9.0, 2.5), QPointF(9.0, 7.5))
+    painter.setBrush(QBrush(_ACCENT))
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.drawPolygon(
+        QPolygonF([QPointF(6.0, 6.5), QPointF(12.0, 6.5), QPointF(9.0, 10.0)])
     )
 
 

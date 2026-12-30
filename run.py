@@ -1141,9 +1141,53 @@ class AppController:
 
         self.capture_panel.set_minimize_to_tray_on_close(True)
         self.editor_host.set_minimize_to_tray_on_close(True)
+        self._setup_tray_autohide()
 
         self._apply_theme(self.config.theme, persist=False)
         self._apply_hotkeys()
+
+    def _setup_tray_autohide(self) -> None:
+        """
+        Lets minimized windows move into the tray after the configured time.
+
+        Returns:
+            None
+        """
+
+        from src.tray_autohide import TrayAutoHide
+
+        self._tray_autohide = TrayAutoHide(self._is_busy_for_autohide, self.app)
+        self._tray_autohide.watch(self.capture_panel)
+        self._tray_autohide.watch(self.editor_host, self._save_editor_session)
+        self._apply_tray_autohide()
+
+    def _apply_tray_autohide(self) -> None:
+        """
+        Applies the configured tray delay; without a tray nothing is hidden.
+
+        Returns:
+            None
+        """
+
+        self._tray_autohide.set_delay_minutes(
+            self.config.hide_to_tray_minutes if self._tray_available else 0
+        )
+
+    def _is_busy_for_autohide(self) -> bool:
+        """
+        Tells whether windows have to stay where they are for now.
+
+        Returns:
+            bool: True during a capture, a recording or an open modal dialog.
+        """
+
+        from PySide6.QtWidgets import QApplication
+
+        return bool(
+            self._capture_in_progress
+            or self._recording_in_progress
+            or QApplication.activeModalWidget() is not None
+        )
 
     def _apply_hotkeys(self) -> None:
         """
@@ -1683,6 +1727,7 @@ class AppController:
         self._apply_language()
         self._apply_workspace_directory()
         self._apply_hotkeys()
+        self._apply_tray_autohide()
         self._install_host_editor_shortcuts()
         for editor in list(self.editors):
             editor.set_auto_crop_on_shrink(self.config.auto_crop_on_shrink)

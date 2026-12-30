@@ -422,6 +422,7 @@ Regenerate after UI changes (requires Qt display + optional `ffmpeg` for the vid
 - Action after capture (editor / clipboard / save)
 - **Screenshot source**: `Automatic` (Qt grab, external tool when it returns black), `Qt only`, `External tool only`
 - Capture save folder (default `~/Downloads/snappix/`)
+- **Hide to tray when unused**: a minimized Capture panel or Editor leaves the taskbar after 1, 5, 10, 30 or 60 minutes (default: never). The tray icon opens the Capture panel; **Open Editor** there brings the editor back. Windows that are not minimized stay, and nothing is hidden during a capture, a recording or an open dialog
 - **Workspace folder** for unsaved tabs (default `~/.snappix/`)
 - **Language**: `System language`, `English`, or `Deutsch`
 - **File name** template for saved captures: `{date}`, `{time}`, `{year}`, `{month}`, `{day}`, `{counter}`
@@ -573,6 +574,7 @@ Focused suites lock UX and platform contracts that have regressed before. Prefer
 |------|--------|---------------------|
 | **Copy feedback (Ctrl+C)** | `tests/test_copy_feedback.py` | Every Ctrl+C path (pixel selection, selected annotation, full drawing area, Copy Drawing Area) shows the short dashed animated outline around the copied place; animation advances and clears itself. |
 | **Opening large pictures** | `tests/test_fast_open.py`, `tests/test_image_viewer.py` | A preview stands in while the editor is built; large opened pictures come up fitted, small ones are not enlarged. |
+| **Hide to tray** | `tests/test_tray_autohide.py` | Only windows that stay minimized are hidden, never while busy or without a tray; they come back not minimized. |
 | **Ctrl+S and rotation** | `tests/test_original_save.py`, `tests/test_rotate_document.py` | Ctrl+S writes into the source file (camera data kept, never GIF/TIFF/SVG); rotation turns drawings with the pixels and can be undone. |
 | **Print key** | `tests/test_post_capture_handling.py`, `tests/test_global_hotkeys.py` | Print selects an area and only copies it (no tab, no file, no focus change); modified Print keys are ignored; other hotkeys keep the post-capture setting. |
 | **Region cutout copy/paste** | `tests/test_selection_cutout_paste.py` | Marked region wins over whole-tab copy; cutout pastes repeatedly with cascade offset; Ctrl+C still flashes feedback. |
