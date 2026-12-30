@@ -54,7 +54,7 @@ Startup:
 | Module | Responsibility |
 |--------|----------------|
 | `run.py` | `AppController`, tray, editor host tabs, hotkeys, session flush/restore, tab close cleanup |
-| `src/tray_autohide.py` | `TrayAutoHide`: hides windows that stay minimized longer than the configured time |
+| `src/tray_autohide.py` | `TrayAutoHide`: hides windows that stay without focus or minimized longer than the configured time |
 | `src/capture.py` | Capture panel, region/window overlays, color picker, capture engine, recording border overlay |
 | `src/auto_scroll_capture.py` | Automatic window scroll + frame collection |
 | `src/scroll_capture.py` | Vertical stitch / overlap detection |
@@ -667,7 +667,7 @@ Path: `~/.config/snappix/config.json`
 | `autostart_enabled` | bool | `false` | XDG autostart; the generated autostart entry launches with `--autostart`, which keeps the app tray-only (no Capture window, no restored Editor tabs) - see `run.py:_autostart_login_exec_command` / `AppController(autostart_launch=...)` |
 | `theme` | str | `"dark"` | `dark` / `light` / `slate` / `sepia` |
 | `hotkeys_enabled` | bool | `true` | Global shortcuts |
-| `hide_to_tray_minutes` | int | `0` | Minutes a minimized window waits before it is hidden into the tray: `0` (never), `1`, `5`, `10`, `30`, `60`. On X11 the minimized state is cleared only when the window is shown again, because clearing it on a hidden window makes Qt map it |
+| `hide_to_tray_minutes` | int | `0` | Minutes a window without focus (or minimized) waits before it is hidden into the tray: `0` (never), `1`, `5`, `10`, `30`, `60`. On X11 the minimized state is cleared only when the window is shown again, because clearing it on a hidden window makes Qt map it |
 | `hotkey_capture_region` | str | `ctrl+shift+a` | Area hotkey |
 | `hotkey_capture_window` | str | `ctrl+shift+w` | Window hotkey |
 | `hotkey_capture_fullscreen` | str | `ctrl+shift+f` | Fullscreen hotkey |

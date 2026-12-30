@@ -1,5 +1,5 @@
 """
-Tests for moving minimized windows into the system tray.
+Tests for moving unused windows into the system tray.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from tests.qt_test_utils import ensure_qapp
 
 class TrayAutoHideTests(unittest.TestCase):
     """
-    The window leaves the taskbar only after staying minimized.
+    The window leaves the taskbar only after staying unused.
     """
 
     def setUp(self) -> None:
@@ -33,7 +33,18 @@ class TrayAutoHideTests(unittest.TestCase):
         self.autohide.watch(self.window, self._count_hidden)
         self.autohide.set_delay_minutes(5)
         self.window.show()
+        self._focus(self.window)
+
+    def _focus(self, window: QWidget) -> None:
+        window.activateWindow()
         self.app.processEvents()
+
+    def _switch_away(self) -> QWidget:
+        other = QWidget()
+        self.addCleanup(other.close)
+        other.show()
+        self._focus(other)
+        return other
 
     def _count_hidden(self) -> None:
         self.hidden_calls += 1
@@ -46,7 +57,19 @@ class TrayAutoHideTests(unittest.TestCase):
         self._timer().timeout.emit()
         self.app.processEvents()
 
-    def test_visible_window_is_left_alone(self) -> None:
+    def test_open_window_without_focus_is_hidden(self) -> None:
+        self._switch_away()
+        self.assertTrue(self._timer().isActive())
+        self._expire()
+        self.assertTrue(self.window.isHidden())
+        self.assertEqual(self.hidden_calls, 1)
+
+    def test_coming_back_to_the_window_cancels_the_wait(self) -> None:
+        self._switch_away()
+        self._focus(self.window)
+        self.assertFalse(self._timer().isActive())
+
+    def test_the_window_in_use_is_left_alone(self) -> None:
         self.assertFalse(self._timer().isActive())
         self._expire()
         self.assertTrue(self.window.isVisible())

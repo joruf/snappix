@@ -1148,7 +1148,7 @@ class AppController:
 
     def _setup_tray_autohide(self) -> None:
         """
-        Lets minimized windows move into the tray after the configured time.
+        Lets unused windows move into the tray after the configured time.
 
         Returns:
             None

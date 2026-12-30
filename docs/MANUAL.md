@@ -18,8 +18,9 @@ Unsaved tabs live there, so a crash or a reboot does not lose work.
 Snappix then sits in the system tray. Click the tray icon to open the **Capture Panel**,
 or use a global shortcut from section 2.
 
-A minimized window still takes a place in the taskbar. Under **Settings → General → Hide to
-tray when unused** you can let minimized windows move into the tray after 1 minute to 1 hour.
+A window you are not using still takes a place in the taskbar. Under **Settings → General → Hide
+to tray when unused** you can let such windows, open or minimized, move into the tray after
+1 minute to 1 hour. The time starts when you switch to another window.
 Click the tray icon for the Capture Panel; **Open Editor** there brings the editor back with
 your tabs.
 

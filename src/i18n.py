@@ -219,7 +219,7 @@ GERMAN: dict[str, str] = {
     "After 10 minutes": "Nach 10 Minuten",
     "After 30 minutes": "Nach 30 Minuten",
     "After 1 hour": "Nach 1 Stunde",
-    "A minimized Capture panel or Editor leaves the taskbar after this time and stays reachable through the tray icon.": "Ein minimiertes Bedienfeld oder ein minimierter Editor verschwindet nach dieser Zeit aus der Taskleiste und bleibt über das Tray-Symbol erreichbar.",
+    "A Capture panel or Editor you have not used for this time leaves the taskbar and stays reachable through the tray icon.": "Ein so lange nicht benutztes Bedienfeld oder ein so lange nicht benutzter Editor verschwindet aus der Taskleiste und bleibt über das Tray-Symbol erreichbar.",
     "This desktop has no system tray, so windows stay in the taskbar.": "Dieser Desktop hat keinen System Tray, die Fenster bleiben in der Taskleiste.",
     "Screenshot source:": "Screenshot-Quelle:",
     "File name:": "Dateiname:",

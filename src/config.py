@@ -69,7 +69,7 @@ VALID_STROKE_STYLES = frozenset({"solid", "dash", "dot", "dash_dot"})
 DEFAULT_STROKE_STYLE = "solid"
 
 DEFAULT_RESIZE_HANDLE_SIZE = 10
-# Minutes a minimized window waits before it moves to the tray; 0 means never.
+# Minutes an unused window waits before it moves to the tray; 0 means never.
 HIDE_TO_TRAY_CHOICES = {
     0: "Never",
     1: "After 1 minute",
@@ -633,8 +633,9 @@ class AppConfig:
         auto_crop_on_shrink: Whether unused canvas margins are cropped automatically.
         resize_handle_size: Pixel size of selection resize overlay handles.
         resize_handle_position: Handle placement relative to the selection border.
-        hide_to_tray_minutes: Minutes a minimized window waits before it is
-            hidden into the system tray; 0 keeps it in the taskbar.
+        hide_to_tray_minutes: Minutes a window without focus (or minimized)
+            waits before it is hidden into the system tray; 0 keeps it in the
+            taskbar.
         editor_shortcuts: Optional overrides for editor keyboard shortcuts.
         tool_stroke_widths: Default stroke/brush widths per drawing tool (0–64;
             brush/eraser stay at least 1).

@@ -304,8 +304,8 @@ class SettingsDialog(QDialog):
         )
         if QSystemTrayIcon.isSystemTrayAvailable():
             self.hide_to_tray_combo.setToolTip(
-                "A minimized Capture panel or Editor leaves the taskbar after this "
-                "time and stays reachable through the tray icon."
+                "A Capture panel or Editor you have not used for this time leaves "
+                "the taskbar and stays reachable through the tray icon."
             )
         else:
             self.hide_to_tray_combo.setEnabled(False)

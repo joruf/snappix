@@ -1,8 +1,8 @@
 """
-Moves minimized windows into the system tray after a chosen time.
+Moves unused windows into the system tray after a chosen time.
 
-A minimized window still takes an entry in the taskbar. Hiding it frees that
-entry; the tray icon stays and is the way back.
+A window nobody works in, minimized or not, still takes an entry in the
+taskbar. Hiding it frees that entry; the tray icon stays and is the way back.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ _MILLISECONDS_PER_MINUTE = 60_000
 
 class TrayAutoHide(QObject):
     """
-    Watches top-level windows and hides each one that stays minimized too long.
+    Watches top-level windows and hides each one that stays unused too long.
     """
 
     def __init__(
@@ -46,7 +46,7 @@ class TrayAutoHide(QObject):
         Starts watching one top-level window.
 
         Args:
-            window: Window to hide once it has been minimized long enough.
+            window: Window to hide once it has been unused long enough.
             on_hidden: Called after the window was hidden.
 
         Returns:
@@ -64,10 +64,10 @@ class TrayAutoHide(QObject):
 
     def set_delay_minutes(self, minutes: int) -> None:
         """
-        Changes the waiting time; windows already minimized start over.
+        Changes the waiting time; windows already unused start over.
 
         Args:
-            minutes: Minutes a window may stay minimized; 0 switches the
+            minutes: Minutes a window may stay unused; 0 switches the
                 function off.
 
         Returns:
@@ -81,7 +81,7 @@ class TrayAutoHide(QObject):
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         """
-        Follows minimize, restore, show and hide of the watched windows.
+        Follows focus, minimize, restore, show and hide of the watched windows.
 
         Args:
             watched: Window the event belongs to.
@@ -92,6 +92,7 @@ class TrayAutoHide(QObject):
         """
 
         if watched in self._timers and event.type() in (
+            QEvent.Type.ActivationChange,
             QEvent.Type.WindowStateChange,
             QEvent.Type.Show,
             QEvent.Type.Hide,
@@ -101,9 +102,25 @@ class TrayAutoHide(QObject):
             self._update(watched)
         return False
 
+    @staticmethod
+    def _is_unused(window: QWidget) -> bool:
+        """
+        Tells whether a window is in the taskbar without being worked in.
+
+        Args:
+            window: Watched window.
+
+        Returns:
+            bool: True when shown, and minimized or without the focus.
+        """
+
+        if window.isHidden():
+            return False
+        return window.isMinimized() or not window.isActiveWindow()
+
     def _update(self, window: QWidget) -> None:
         """
-        Runs the timer exactly while the window is minimized and not hidden.
+        Runs the timer exactly while the window is unused.
 
         Args:
             window: Watched window.
@@ -113,7 +130,7 @@ class TrayAutoHide(QObject):
         """
 
         timer = self._timers[window]
-        if not self._delay_ms or window.isHidden() or not window.isMinimized():
+        if not self._delay_ms or not self._is_unused(window):
             timer.stop()
         elif not timer.isActive():
             timer.start(self._delay_ms)
@@ -122,7 +139,7 @@ class TrayAutoHide(QObject):
         """
         Hides a window whose waiting time is over.
 
-        The minimized state stays until the window is shown again: clearing it
+        A minimized state stays until the window is shown again: clearing it
         now would make Qt on X11 map the window, back into the taskbar.
 
         Args:
@@ -132,7 +149,7 @@ class TrayAutoHide(QObject):
             None
         """
 
-        if window.isHidden() or not window.isMinimized():
+        if not self._is_unused(window):
             return
         if self._is_busy():
             self._timers[window].start(self._delay_ms)
