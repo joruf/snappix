@@ -170,15 +170,47 @@ def apply_item_transform(
     item.setTransformOriginPoint(origin)
 
     transform = QTransform()
-    scale_x = (-1.0 if mirror_h else 1.0) * float(base_scale_x)
-    scale_y = (-1.0 if mirror_v else 1.0) * float(base_scale_y)
-    transform.scale(scale_x, scale_y)
+    transform.scale(float(base_scale_x), float(base_scale_y))
     shear_x = math.tan(math.radians(float(skew_x))) if abs(float(skew_x)) > 0.001 else 0.0
     shear_y = math.tan(math.radians(float(skew_y))) if abs(float(skew_y)) > 0.001 else 0.0
+    # Mirror and skew work around the middle of the shape. Qt's transform origin
+    # only applies to rotation, so without this the shape would jump.
+    transform.translate(origin.x(), origin.y())
+    transform.scale(-1.0 if mirror_h else 1.0, -1.0 if mirror_v else 1.0)
     if abs(shear_x) > 0.0001 or abs(shear_y) > 0.0001:
         transform.shear(shear_x, shear_y)
+    transform.translate(-origin.x(), -origin.y())
     item.setTransform(transform)
     item.setRotation(float(rotation))
+
+
+def refresh_item_transform(item: QGraphicsItem) -> None:
+    """
+    Re-centers mirror and skew after the geometry of an item changed.
+
+    Args:
+        item: Scene annotation item.
+
+    Returns:
+        None
+    """
+
+    stored = item.data(ITEM_ROLE_TRANSFORM)
+    if not isinstance(stored, dict):
+        return
+    current = normalize_transform_payload(stored)
+    if not any((current["mirror_h"], current["mirror_v"], current["skew_x"], current["skew_y"])):
+        return
+    apply_item_transform(
+        item,
+        rotation=float(current["rotation"]),
+        mirror_h=bool(current["mirror_h"]),
+        mirror_v=bool(current["mirror_v"]),
+        skew_x=float(current["skew_x"]),
+        skew_y=float(current["skew_y"]),
+        base_scale_x=float(stored.get("base_scale_x", 1.0) or 1.0),
+        base_scale_y=float(stored.get("base_scale_y", 1.0) or 1.0),
+    )
 
 
 def apply_payload_transform(item: QGraphicsItem, payload: dict | None) -> None:
@@ -877,7 +909,8 @@ def annotation_from_item(item: QGraphicsItem) -> AnnotationModel | None:
             # Stored next to the untouched recording, so the slider still works
             # after saving and reopening.
             payload["smoothing"] = item.smoothing()
-        merge_transform_into_payload(item, payload)
+        # No transform keys: the scene points already include rotation, mirror
+        # and skew, and storing both would apply them twice on reload.
         return AnnotationModel(
             annotation_type=annotation_type,
             x=bounds.x(),
@@ -1156,7 +1189,7 @@ def _build_annotation_item(
         configure_graphics_item(item, annotation.annotation_type)
         scene.addItem(item)
         item.setZValue(float(annotation.payload.get("z_index", 0.0)))
-        apply_payload_transform(item, annotation.payload)
+        # The points are already transformed (also in files saved earlier).
         return item
 
     if annotation.annotation_type == "text":

@@ -695,6 +695,18 @@ Notable object names: `primaryButton`, `linkButton`, `mutedLabel`, `titleLabel`,
 
 Four themes share one token system (`ThemeColors`); light-family themes include Light and Sepia.
 
+## Opening large pictures
+
+The screenshot is PNG encoded on a worker thread (`src/storage.py::encoded_png`), once per pixmap; undo history and recovery share the result. The first recovery snapshot of a new tab is written when that encoding is done, so the tab appears without waiting for it. PNG assets are stored in the `.sfp` container without a second compression.
+
+On Linux a second launch with image files hands the paths to the running instance over its socket before Qt is imported (`src/instance_client.py`).
+
+While the editor tab is being built, `src/open_preview.py` shows the picture, fitted, in its place. Opened files are read upright (EXIF rotation) and stay fitted until zoomed by hand.
+
+`EditorCanvas.rotate_document` turns background and annotations; point shapes turn their points, other items turn around their center.
+
+`Ctrl+S` writes into the file a tab came from (`src/original_save.py`): written beside it first, then moved over it.
+
 ## Global Hotkeys
 
 `src/global_hotkeys.py` + `pynput`. Specs normalize to lowercase (`ctrl+shift+a`) and map to pynput syntax. Callbacks hop to the Qt thread via `HotkeyBridge`.
@@ -737,7 +749,7 @@ Requires `tesseract` on `PATH`.
 ## Testing
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python -m unittest discover -s tests -t . -v
 ```
 
 Coverage includes config/storage, annotations, brush freeze guards, canvas resize/workspace, editor history/one-shot/lock, video canvas selection, timeline paging, session recovery/workspace, install/uninstall manifest, scroll stitch, and E2E editor flows.

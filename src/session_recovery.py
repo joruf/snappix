@@ -36,6 +36,7 @@ class EditorSessionTab:
     source_path: str = ""
     kind: str = "image"
     capture_file: str = ""
+    original_file: str = ""
 
 
 def reset_workspace_root() -> None:
@@ -360,6 +361,7 @@ def save_editor_session(tabs: list[EditorSessionTab]) -> None:
                 "source_path": tab.source_path,
                 "kind": tab.kind,
                 "capture_file": tab.capture_file,
+                "original_file": tab.original_file,
             }
             for tab in tabs
             if tab.recovery_path.strip()
@@ -409,6 +411,7 @@ def load_editor_session() -> list[EditorSessionTab]:
                 kind=str(entry.get("kind", tab_kind_from_recovery_path(recovery_path))).strip()
                 or tab_kind_from_recovery_path(recovery_path),
                 capture_file=str(entry.get("capture_file", "")).strip(),
+                original_file=str(entry.get("original_file", "")).strip(),
             )
         )
     return tabs

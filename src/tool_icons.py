@@ -34,7 +34,18 @@ def build_tool_icon(tool: str, *, locked: bool = False) -> QIcon:
     stroke_pen = QPen(QColor("#d7e3f1"), 1.6)
     accent_pen = QPen(QColor(get_editor_accent_colors()[0]), 1.6)
 
-    if tool == Tool.SELECT:
+    if tool in ("rotate_left", "rotate_right"):
+        if tool == "rotate_left":
+            # The left arrow is the right one, mirrored.
+            painter.translate(18.0, 0.0)
+            painter.scale(-1.0, 1.0)
+        painter.setPen(accent_pen)
+        painter.drawArc(QRectF(3.5, 4.0, 11.0, 11.0), 90 * 16, 270 * 16)
+        painter.setPen(stroke_pen)
+        painter.drawPolyline(
+            QPolygonF([QPointF(7.6, 1.4), QPointF(10.8, 4.0), QPointF(7.6, 6.8)])
+        )
+    elif tool == Tool.SELECT:
         painter.setPen(stroke_pen)
         pointer_shape = QPolygonF(
             [

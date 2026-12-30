@@ -10,7 +10,7 @@ from src.py_compat import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QColor, QImage, QPainter, QPixmap
+from PySide6.QtGui import QImageReader, QColor, QImage, QPainter, QPixmap
 
 from src.constants import MAX_VIDEO_DURATION_MS, VIDEO_PROJECT_FILE_EXTENSION
 from src.video_recorder import has_ffmpeg
@@ -226,7 +226,10 @@ def load_image_pixmap(path: str | Path) -> QPixmap | None:
         return None
     if _is_svg_suffix(suffix):
         return load_svg_pixmap(resolved)
-    pixmap = QPixmap(str(resolved.resolve()))
+    # Upright: a phone stores the photo as the sensor saw it, plus its rotation.
+    reader = QImageReader(str(resolved.resolve()))
+    reader.setAutoTransform(True)
+    pixmap = QPixmap.fromImage(reader.read())
     if pixmap.isNull():
         return None
     return pixmap

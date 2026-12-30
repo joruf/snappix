@@ -6,7 +6,10 @@ from __future__ import annotations
 
 import base64
 import json
+import threading
+import weakref
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from uuid import uuid4
 
@@ -15,6 +18,98 @@ from PySide6.QtGui import QImage, QPixmap
 
 from src.constants import APP_FILE_EXTENSION, PROJECT_FORMAT_NAME, PROJECT_FORMAT_VERSION
 from src.models import AnnotationModel, ProjectModel
+
+
+# Qt maps the PNG "quality" to the zlib level: 80 is a light compression, about
+# three times faster than the default for a file that is only slightly larger.
+_PNG_QUALITY = 80
+
+
+def _encode_base64_png(image: QImage) -> str:
+    """
+    Encodes an image as Base64 PNG data. Safe to run on a worker thread.
+
+    Args:
+        image: Source image.
+
+    Returns:
+        str: Base64 encoded PNG bytes.
+    """
+
+    byte_array = QByteArray()
+    buffer = QBuffer(byte_array)
+    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+    image.save(buffer, "PNG", _PNG_QUALITY)
+    return bytes(byte_array.toBase64()).decode("utf-8")
+
+
+class DeferredPng:
+    """
+    The Base64 PNG of one image, encoded in the background.
+
+    Encoding a camera photo takes seconds, so opening it must not wait for the
+    result. ``str()`` returns it, waiting only when it is not ready yet.
+    """
+
+    def __init__(self, image: QImage) -> None:
+        """
+        Starts encoding.
+
+        Args:
+            image: Source image.
+        """
+
+        self._future = _ENCODER.submit(_encode_base64_png, image)
+
+    def done(self) -> bool:
+        """
+        Returns:
+            bool: True when ``str()`` no longer has to wait.
+        """
+
+        return self._future.done()
+
+    def __str__(self) -> str:
+        return self._future.result()
+
+    def __eq__(self, other: object) -> bool:
+        if other is self:
+            return True
+        if isinstance(other, (DeferredPng, str)):
+            return str(self) == str(other)
+        return NotImplemented
+
+    def __hash__(self) -> int:
+        return hash(str(self))
+
+
+_ENCODER = ThreadPoolExecutor(max_workers=2, thread_name_prefix="snappix-png")
+# One encoding per pixmap, kept exactly as long as somebody (the undo history)
+# holds on to it.
+_ENCODED: weakref.WeakValueDictionary[int, DeferredPng] = weakref.WeakValueDictionary()
+_ENCODED_LOCK = threading.Lock()
+
+
+def encoded_png(pixmap: QPixmap) -> DeferredPng:
+    """
+    Returns the background encoding of a pixmap, starting it when needed.
+
+    Must be called on the GUI thread, where the pixmap lives.
+
+    Args:
+        pixmap: Source pixmap.
+
+    Returns:
+        DeferredPng: Shared by every caller asking for the same pixels.
+    """
+
+    key = pixmap.cacheKey()
+    with _ENCODED_LOCK:
+        encoded = _ENCODED.get(key)
+        if encoded is None:
+            encoded = DeferredPng(pixmap.toImage())
+            _ENCODED[key] = encoded
+    return encoded
 
 
 def pixmap_to_base64_png(pixmap: QPixmap) -> str:
@@ -28,11 +123,7 @@ def pixmap_to_base64_png(pixmap: QPixmap) -> str:
         str: Base64 encoded PNG bytes.
     """
 
-    byte_array = QByteArray()
-    buffer = QBuffer(byte_array)
-    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-    pixmap.save(buffer, "PNG")
-    return bytes(byte_array.toBase64()).decode("utf-8")
+    return str(encoded_png(pixmap))
 
 
 def base64_png_to_pixmap(value: str) -> QPixmap:
@@ -132,7 +223,8 @@ def save_project(path: str | Path, model: ProjectModel) -> None:
     with zipfile.ZipFile(output_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("manifest.json", json.dumps(manifest, indent=2))
         for asset_path, asset_bytes in assets.items():
-            archive.writestr(asset_path, asset_bytes)
+            # PNG data is compressed already; deflating it again only costs time.
+            archive.writestr(asset_path, asset_bytes, compress_type=zipfile.ZIP_STORED)
 
 
 def load_project(path: str | Path) -> ProjectModel:

@@ -197,7 +197,9 @@ this is not reversible, so keep the project file if you may need to edit later.
 
 ## 6. Projects and recovery
 
-Save a project (`Ctrl+S`) to keep annotations editable. Image projects use `.sfp`, video
+`Ctrl+S` on an opened image or a capture overwrites that file, with drawings and crop. Use **Save Project** to keep annotations editable.
+
+**Rotate Left** and **Rotate Right** (`Ctrl+L`, `Ctrl+R`, Edit menu or Image toolbar) turn the whole picture with its drawings by 90°. Image projects use `.sfp`, video
 projects `.sfpv` with the source video embedded.
 
 Unsaved tabs are written to the workspace folder continuously. If Snappix is closed

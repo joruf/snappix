@@ -22,6 +22,8 @@ from PySide6.QtWidgets import (
 )
 
 from src.annotation_items import (
+    apply_item_transform,
+    refresh_item_transform,
     ITEM_ROLE_ID,
     ITEM_ROLE_LOCKED,
     ITEM_ROLE_TYPE,
@@ -1993,6 +1995,7 @@ class VideoCanvas(ZoomableCanvasMixin, ResizeOverlayMixin, QGraphicsView):
         if annotation_type in SHAPE_RECT_TYPES:
             target.setPos(new_rect.topLeft())
             target.setRect(QRectF(0.0, 0.0, new_rect.width(), new_rect.height()))
+            refresh_item_transform(target)
             return True
 
         if annotation_type in SHAPE_LINE_TYPES:
@@ -2020,6 +2023,9 @@ class VideoCanvas(ZoomableCanvasMixin, ResizeOverlayMixin, QGraphicsView):
 
             mapped_p1 = map_point(p1_scene)
             mapped_p2 = map_point(p2_scene)
+            # The end points are scene points now; keeping the old rotation or
+            # mirror would apply it a second time.
+            apply_item_transform(target)
             target.setPos(0.0, 0.0)
             target.setLine(
                 mapped_p1.x(),
@@ -2040,6 +2046,7 @@ class VideoCanvas(ZoomableCanvasMixin, ResizeOverlayMixin, QGraphicsView):
             font.setPointSize(max(1, int(round(point_size * scale))))
             if not apply_text_item_font(target, font):
                 return False
+            refresh_item_transform(target)
             target.setPos(new_rect.topLeft())
             return True
 

@@ -77,6 +77,7 @@ from src.annotation_items import (
     add_annotation_to_scene,
     annotation_from_item,
     apply_item_transform,
+    refresh_item_transform,
     color_to_list,
     configure_graphics_item,
     create_pen,
@@ -528,6 +529,10 @@ class EditorCanvas(ZoomableCanvasMixin, ResizeOverlayMixin, QGraphicsView):
         self._document_matte_item.setRect(document_rect)
         self._document_matte_item.setVisible(True)
 
+    #: True for a tab showing an image file: larger than the view means fitted.
+    fit_large_images = False
+    _fitted_scale: float | None = None
+
     def screenshot(self) -> QPixmap:
         """
         Returns the current screenshot pixmap.
@@ -661,6 +666,29 @@ class EditorCanvas(ZoomableCanvasMixin, ResizeOverlayMixin, QGraphicsView):
         super().resizeEvent(event)
         if self._initial_view_pending:
             self._apply_initial_screenshot_view()
+        elif self._fitted_scale is not None:
+            # Follow the window while nobody has zoomed by hand.
+            if abs(self.transform().m11() - self._fitted_scale) < 1e-9:
+                self._fit_whole_image()
+            else:
+                self._fitted_scale = None
+
+    def _fit_whole_image(self) -> None:
+        """
+        Shows the whole picture, scaled down when needed but never enlarged.
+
+        Returns:
+            None
+        """
+
+        rect = QRectF(self.screenshot().rect())
+        viewport = self.viewport().size()
+        self.resetTransform()
+        if rect.width() > viewport.width() or rect.height() > viewport.height():
+            self.fitInView(rect, Qt.AspectRatioMode.KeepAspectRatio)
+        self._fitted_scale = self.transform().m11()
+        self._zoom_factor = self._fitted_scale
+        self.zoom_changed.emit(self._zoom_factor)
 
     def _apply_initial_screenshot_view(self) -> None:
         """
@@ -697,10 +725,16 @@ class EditorCanvas(ZoomableCanvasMixin, ResizeOverlayMixin, QGraphicsView):
 
         self.resetTransform()
         screenshot_rect = QRectF(screenshot.rect())
-        if (
+        too_large = (
             screenshot_rect.width() > viewport_width
             or screenshot_rect.height() > viewport_height
-        ):
+        )
+        if self.fit_large_images:
+            # A picture opened from a file is looked at as a whole.
+            self._fit_whole_image()
+            self._initial_view_pending = False
+            return
+        if too_large:
             self.ensureVisible(
                 screenshot_rect.left(),
                 screenshot_rect.top(),
@@ -3054,6 +3088,85 @@ class EditorCanvas(ZoomableCanvasMixin, ResizeOverlayMixin, QGraphicsView):
             self._fitting_document = False
         return True
 
+    def rotate_document(self, *, clockwise: bool) -> bool:
+        """
+        Turns the whole picture by 90 degrees, annotations included.
+
+        Every item turns with the picture and keeps its place on it. Point
+        based shapes store their points in scene coordinates, so those points
+        are turned directly; all other items turn around their own center.
+
+        Args:
+            clockwise: True to rotate right, False to rotate left.
+
+        Returns:
+            bool: True when the picture was rotated.
+        """
+
+        screenshot = self.screenshot()
+        if screenshot.isNull():
+            return False
+        self.cancel_crop()
+        self.clear_pixel_selection()
+        width = float(screenshot.width())
+        height = float(screenshot.height())
+
+        def turned(point: QPointF) -> QPointF:
+            """Maps one point of the old picture onto the rotated one."""
+            if clockwise:
+                return QPointF(height - point.y(), point.x())
+            return QPointF(point.y(), width - point.x())
+
+        angle = 90.0 if clockwise else -90.0
+        chrome = (*self._workspace_chrome_items(), self._resize_overlay_item)
+        models: list[AnnotationModel] = []
+        for item in self._scene.items():
+            if item in chrome or annotation_from_item(item) is None:
+                continue
+            if isinstance(item, PolyPathItem):
+                model = annotation_from_item(item)
+                points = [turned(QPointF(x, y)) for x, y in model.payload["points"]]
+                model.payload["points"] = [[point.x(), point.y()] for point in points]
+                left = min(point.x() for point in points)
+                top = min(point.y() for point in points)
+                model.x, model.y = left, top
+                model.width = max(point.x() for point in points) - left
+                model.height = max(point.y() for point in points) - top
+            else:
+                target = turned(item.mapToScene(item.boundingRect().center()))
+                stored = item.data(ITEM_ROLE_TRANSFORM)
+                transform = dict(stored) if isinstance(stored, dict) else {}
+                apply_item_transform(
+                    item,
+                    rotation=(float(transform.get("rotation", 0.0)) + angle) % 360.0,
+                    mirror_h=bool(transform.get("mirror_h", False)),
+                    mirror_v=bool(transform.get("mirror_v", False)),
+                    skew_x=float(transform.get("skew_x", 0.0)),
+                    skew_y=float(transform.get("skew_y", 0.0)),
+                    base_scale_x=float(transform.get("base_scale_x", 1.0)),
+                    base_scale_y=float(transform.get("base_scale_y", 1.0)),
+                )
+                offset = target - item.mapToScene(item.boundingRect().center())
+                item.setPos(item.pos() + offset)
+                model = annotation_from_item(item)
+            models.append(model)
+        models.reverse()
+
+        rotated = screenshot.transformed(QTransform().rotate(angle))
+        self.clear_annotations()
+        self._set_screenshot_without_view_reset(rotated, reset_base_content=True)
+        self.load_annotations(models)
+        self._blank_document = False
+        if self._fitted_scale is not None:
+            self._fit_whole_image()
+        # Nothing may grow the page: the picture keeps exactly its pixel size.
+        self._fitting_document = True
+        try:
+            self._emit_content_changed("Rotate image")
+        finally:
+            self._fitting_document = False
+        return True
+
     def flatten_annotations(self) -> None:
         """
         Burns all annotations into the screenshot and clears editable items.
@@ -4285,7 +4398,9 @@ class EditorCanvas(ZoomableCanvasMixin, ResizeOverlayMixin, QGraphicsView):
             if point_size <= 0:
                 point_size = 16
             font.setPointSize(max(1, int(round(point_size * scale_factor))))
-            return apply_text_item_font(item, font)
+            resized = apply_text_item_font(item, font)
+            refresh_item_transform(item)
+            return resized
 
         if annotation_type == "image":
             image_item = item
@@ -5345,6 +5460,7 @@ class EditorCanvas(ZoomableCanvasMixin, ResizeOverlayMixin, QGraphicsView):
         if annotation_type in SHAPE_RECT_TYPES:
             target.setPos(new_rect.topLeft())
             target.setRect(QRectF(0.0, 0.0, new_rect.width(), new_rect.height()))
+            refresh_item_transform(target)
             return True
 
         if annotation_type in SHAPE_LINE_TYPES:
@@ -5372,6 +5488,9 @@ class EditorCanvas(ZoomableCanvasMixin, ResizeOverlayMixin, QGraphicsView):
 
             mapped_p1 = map_point(p1_scene)
             mapped_p2 = map_point(p2_scene)
+            # The end points are scene points now; keeping the old rotation or
+            # mirror would apply it a second time.
+            apply_item_transform(target)
             target.setPos(0.0, 0.0)
             target.setLine(
                 mapped_p1.x(),
@@ -5392,6 +5511,7 @@ class EditorCanvas(ZoomableCanvasMixin, ResizeOverlayMixin, QGraphicsView):
             font.setPointSize(max(1, int(round(point_size * scale))))
             if not apply_text_item_font(target, font):
                 return False
+            refresh_item_transform(target)
             target.setPos(new_rect.topLeft())
             return True
 

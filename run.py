@@ -14,6 +14,13 @@ from pathlib import Path
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
+from src.instance_client import hand_over_files, instance_server_name
+
+# Before the heavy imports: a picture opened from the file manager while Snappix
+# is running only has to be passed on.
+if __name__ == "__main__" and hand_over_files(sys.argv[1:]):
+    raise SystemExit(0)
+
 
 def _prepare_linux_session_env() -> None:
     """
@@ -657,26 +664,6 @@ def _parse_instance_message(data: bytes) -> list[str]:
     return [line for line in lines[1:] if line.strip()]
 
 
-def _instance_server_name() -> str:
-    """
-    Returns the name the running instance listens on.
-
-    Carries the user name so two accounts on one machine do not fight over the
-    same socket.
-
-    Returns:
-        str: Local server name.
-    """
-
-    import getpass
-
-    try:
-        user = getpass.getuser()
-    except Exception:
-        user = "user"
-    return f"snappix-instance-{user}"
-
-
 def _signal_running_instance(files: Sequence[str] = ()) -> bool:
     """
     Asks an already running Snappix to show its window, or to open files.
@@ -701,7 +688,7 @@ def _signal_running_instance(files: Sequence[str] = ()) -> bool:
         temporary_app = QCoreApplication(sys.argv)
     try:
         socket = QLocalSocket()
-        socket.connectToServer(_instance_server_name())
+        socket.connectToServer(instance_server_name())
         if not socket.waitForConnected(1500):
             return False
         message = "\n".join(["open", *files]) if files else "show"
@@ -732,7 +719,7 @@ def _start_instance_server(controller) -> object | None:
     except ModuleNotFoundError:
         return None
 
-    name = _instance_server_name()
+    name = instance_server_name()
     # A crash leaves the socket file behind; without this the listen fails and
     # every later launch falls back to doing nothing visible.
     QLocalServer.removeServer(name)
@@ -1612,6 +1599,12 @@ class AppController:
 
         def complete_initial_recovery() -> None:
             try:
+                pending = getattr(editor, "recovery_encoding_pending", None)
+                if pending is not None and pending():
+                    # Writing now would freeze the window until the image is
+                    # encoded; the snapshot follows as soon as that is done.
+                    QTimer.singleShot(100, complete_initial_recovery)
+                    return
                 if hasattr(editor, "flush_initial_recovery_snapshot"):
                     editor.flush_initial_recovery_snapshot()
                 else:
@@ -2484,6 +2477,7 @@ class AppController:
                     source_path=str(source_path or ""),
                     kind=kind or tab_kind_from_recovery_path(recovery_path),
                     capture_file=str(getattr(editor, "_capture_file", "") or ""),
+                    original_file=str(getattr(editor, "_original_file", "") or ""),
                 )
             )
         return tabs
@@ -2584,6 +2578,7 @@ class AppController:
                 capture_file=self._existing_capture_file(tab_entry.capture_file),
             )
             editor.load_project_model(recovered_model, tab_entry.source_path)
+            editor.set_original_file(tab_entry.original_file)
             editor.flush_initial_recovery_snapshot()
             restored_count += 1
 
@@ -2830,7 +2825,128 @@ class AppController:
                 self.editor_tabs.setCurrentIndex(index)
                 return True
 
-        pixmap = load_image_pixmap(file_path)
+        preview = self._show_open_preview(file_path)
+        preview_size = self.editor_host.size() if preview is not None else None
+        try:
+            return self._open_image_tab(file_path, resolved, load_image_pixmap(file_path))
+        finally:
+            if preview is not None:
+                self.editor_stack.removeWidget(preview)
+                preview.deleteLater()
+                self._sync_editor_host_view()
+                self._keep_editor_host_size(preview_size)
+                # The window was already on screen when the editor arrived, so
+                # the translation that runs on show has to be repeated.
+                from src.i18n_widgets import translate_widget_tree
+
+                translate_widget_tree(self.editor_host)
+
+    def _keep_editor_host_size(self, size) -> None:
+        """
+        Gives the editor window back the size the preview had.
+
+        While an editor is being laid out its toolbars briefly ask for more
+        height than the screen has, and a window that is already visible
+        follows without shrinking again.
+
+        Args:
+            size: Window size during the preview.
+
+        Returns:
+            None
+        """
+
+        from PySide6.QtCore import QTimer
+
+        def restore(attempts: int = 20) -> None:
+            # Not before the layout has settled: Qt refuses a size below the
+            # minimum that is still in force.
+            if attempts and self.editor_host.minimumSizeHint().height() > size.height():
+                QTimer.singleShot(50, lambda: restore(attempts - 1))
+                return
+            if not self.editor_host.isMaximized() and not self.editor_host.isFullScreen():
+                # The height demanded during the build stays on the window.
+                self.editor_host.setMinimumHeight(0)
+                self.editor_host.resize(size)
+            self._ensure_editor_host_geometry()
+
+        QTimer.singleShot(50, restore)
+
+    def _show_open_preview(self, file_path: str):
+        """
+        Puts the picture on screen before the editor tab is built.
+
+        Args:
+            file_path: Image file about to be opened.
+
+        Returns:
+            OpenPreview | None: The stand-in page, or None for a file that
+            cannot be previewed.
+        """
+
+        from PySide6.QtCore import QSize
+
+        from src.media_import import SUPPORTED_IMAGE_SUFFIXES
+        from src.open_preview import (
+            CANVAS_LEFT_MARGIN,
+            CANVAS_RIGHT_MARGIN,
+            DEFAULT_TOOLBAR_HEIGHT,
+            GERMAN_TOOLBAR_HEIGHT,
+            OpenPreview,
+            read_scaled_image,
+        )
+
+        path = Path(file_path)
+        suffix = path.suffix.lower()
+        if suffix not in SUPPORTED_IMAGE_SUFFIXES or suffix in {".svg", ".svgz"} or not path.is_file():
+            return None
+
+        current = self.editor_tabs.currentWidget()
+        canvas = getattr(current, "canvas", None)
+        from src.i18n import has_translations
+
+        toolbar_height = GERMAN_TOOLBAR_HEIGHT if has_translations() else DEFAULT_TOOLBAR_HEIGHT
+        if canvas is not None and self.editor_host.isVisible():
+            # Where the canvas sits now is where the picture will appear.
+            above_menu = self.editor_tabs.tabBar().height() + current.menuBar().height()
+            top = canvas.mapTo(self.editor_tabs, canvas.rect().topLeft()).y()
+            toolbar_height = max(0, top - above_menu)
+
+        first_tab = self.editor_tabs.count() == 0
+        self._show_editor_host()
+        screen = self.editor_host.screen()
+        if first_tab and screen is not None and not self.editor_host.isMaximized():
+            # The height the editor ends up with, so nothing moves later.
+            height = screen.availableGeometry().height() - 48
+            self.editor_host.resize(self.editor_host.width(), max(self.editor_host.height(), height))
+            self._ensure_editor_host_geometry()
+        area = self.editor_stack.size()
+        beside = CANVAS_LEFT_MARGIN + CANVAS_RIGHT_MARGIN
+        bounds = QSize(max(200, area.width() - beside), max(200, area.height() - toolbar_height - 90))
+        image = read_scaled_image(str(path), bounds)
+        if image.isNull():
+            return None
+        titles = [self.editor_tabs.tabText(index) for index in range(self.editor_tabs.count())]
+        preview = OpenPreview([*titles, path.name], image, toolbar_height, self.editor_stack)
+        self._host_menu_bar.setVisible(False)
+        self.editor_stack.addWidget(preview)
+        self.editor_stack.setCurrentWidget(preview)
+        preview.wait_until_painted()
+        return preview
+
+    def _open_image_tab(self, file_path: str, resolved: str, pixmap) -> bool:
+        """
+        Builds the editor tab for a loaded image file.
+
+        Args:
+            file_path: Path as given.
+            resolved: Absolute path.
+            pixmap: Loaded picture, or None when loading failed.
+
+        Returns:
+            bool: True when a tab shows the image afterwards.
+        """
+
         if pixmap is None:
             suffix = Path(file_path).suffix.lower()
             hint = (
@@ -4256,6 +4372,23 @@ def main() -> int:
     )
 
 
+def _preload_editor_modules() -> None:
+    """
+    Imports the editor shortly after start, while nobody is waiting for it.
+
+    Returns:
+        None
+    """
+
+    from PySide6.QtCore import QTimer
+
+    def load() -> None:
+        import src.editor_window  # noqa: F401
+        import src.media_import  # noqa: F401
+
+    QTimer.singleShot(500, load)
+
+
 def _launch_gui(
     startup_project_path: str = "",
     autostart_launch: bool = False,
@@ -4328,6 +4461,7 @@ def _launch_gui(
     app.aboutToQuit.connect(controller._save_editor_session)
     app.aboutToQuit.connect(cleanup_session_export_dir)
     controller.show()
+    _preload_editor_modules()
     return app.exec()
 
 

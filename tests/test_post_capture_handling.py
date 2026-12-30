@@ -349,5 +349,37 @@ class TestPrintKeyCapture(unittest.TestCase):
         controller._create_editor_tab.assert_called_once()
 
 
+@unittest.skipUnless(PYSIDE6_AVAILABLE, "PySide6 is required for post-capture handling tests")
+class TestInitialRecoveryWaitsForEncoding(unittest.TestCase):
+    """
+    Verifies that a new tab is shown before its picture is written to disk.
+    """
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._app = ensure_qapp()
+
+    def test_snapshot_follows_once_the_encoding_is_done(self) -> None:
+        """
+        Ensures nothing is written while the image is still being encoded.
+        """
+
+        controller = _make_controller(post_capture_action="editor")
+        controller._save_editor_session = MagicMock()
+        editor = MagicMock()
+        editor.recovery_encoding_pending.side_effect = [True, False]
+        timers: list = []
+
+        with patch("PySide6.QtCore.QTimer.singleShot", lambda _ms, run: timers.append(run)):
+            controller._initialize_tab_recovery(editor)
+            timers.pop(0)()
+            editor.flush_initial_recovery_snapshot.assert_not_called()
+            controller._save_editor_session.assert_not_called()
+            timers.pop(0)()
+
+        editor.flush_initial_recovery_snapshot.assert_called_once()
+        controller._save_editor_session.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()

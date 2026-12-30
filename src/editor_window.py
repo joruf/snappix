@@ -118,10 +118,12 @@ from src.editor_canvas import (
     Tool,
 )
 from src.models import AnnotationModel, ProjectModel
+from src.original_save import can_write_original, write_original
 from src.storage import (
     base64_png_to_pixmap,
     build_project_model,
     load_project,
+    encoded_png,
     pixmap_to_base64_png,
     save_project,
 )
@@ -188,7 +190,7 @@ _TOOL_CATEGORY_TOOLTIPS: dict[str, str] = {
     "Lines": "Line tools: freehand strokes, straight lines, polylines, and arrows.",
     "Marks": "Mark tools: cross, checkmark, spotlight, and numbered steps.",
     "Text": "Text tools: plain text and callout bubbles.",
-    "Image": "Image tools: background fill, blur, OCR, and crop.",
+    "Image": "Image tools: background fill, blur, OCR, crop, and rotate.",
     "Help": "Open the tools reference for every drawing tool.",
     "History": "Undo and redo edits, and jump to earlier history states.",
     "Zoom": "Zoom the canvas view in, out, or fit to the document.",
@@ -669,6 +671,8 @@ class EditorWindow(EditorHistoryMixin, ShortcutRegistryMixin, QMainWindow):
         self._autosave_flushing = False
         self._recovery_dirty = False
         self._capture_file = ""
+        # The image file this tab was opened from, for saving back into it.
+        self._original_file = ""
         self._opened_from = ""
         self._autosave_timer = self.startTimer(30_000)
 
@@ -1914,8 +1918,8 @@ class EditorWindow(EditorHistoryMixin, ShortcutRegistryMixin, QMainWindow):
 
         save_action = QAction("Save", self)
         save_action.setToolTip(
-            "Save this document. Offers PNG first, then the other image "
-            "formats, PDF, SVG, and the editable project file."
+            "Save into the image file this came from. A new document asks for "
+            "a name and offers PNG first."
         )
         save_action.triggered.connect(self.save_document)
         file_menu.addAction(save_action)
@@ -2028,6 +2032,24 @@ class EditorWindow(EditorHistoryMixin, ShortcutRegistryMixin, QMainWindow):
         )
         image_size_action.triggered.connect(self.change_image_size)
         edit_menu.addAction(image_size_action)
+
+        image_box = self._tool_buttons[Tool.CROP].parentWidget()
+        for key, label, tooltip, clockwise in (
+            ("rotate_left", "Rotate Left", "Rotate Left: turns the whole picture 90° counter-clockwise (Ctrl+L)", False),
+            ("rotate_right", "Rotate Right", "Rotate Right: turns the whole picture 90° clockwise (Ctrl+R)", True),
+        ):
+            rotate_action = QAction(build_tool_icon(key), label, self)
+            rotate_action.setToolTip(tooltip)
+            rotate_action.triggered.connect(
+                lambda _checked=False, right=clockwise: self.canvas.rotate_document(clockwise=right)
+            )
+            edit_menu.addAction(rotate_action)
+            self._register_shortcut_action(key, rotate_action)
+            button = QToolButton(image_box)
+            button.setDefaultAction(rotate_action)
+            button.setIconSize(self._tool_buttons[Tool.CROP].iconSize())
+            button.setFixedSize(38, 34)
+            image_box.layout().addWidget(button)
 
         flatten_action = QAction("Flatten Annotations", self)
         flatten_action.setToolTip(
@@ -5478,7 +5500,7 @@ class EditorWindow(EditorHistoryMixin, ShortcutRegistryMixin, QMainWindow):
         """
 
         return {
-            "screenshot_png_base64": pixmap_to_base64_png(self.canvas.screenshot()),
+            "screenshot_png_base64": encoded_png(self.canvas.screenshot()),
             "annotations": [item.to_dict() for item in self.canvas.collect_annotations()],
             "base_content": self.canvas.base_content_payload(),
         }
@@ -5679,21 +5701,51 @@ class EditorWindow(EditorHistoryMixin, ShortcutRegistryMixin, QMainWindow):
 
     def save_document(self) -> None:
         """
-        Saves to the file this document was last written to.
+        Saves to the file this document was last written to, else to the image
+        it came from, with annotations and crop.
 
-        Without one, falls back to asking -- which opens on an image format,
+        Without either, falls back to asking -- which opens on an image format,
         since that is what a screenshot is usually wanted as.
 
         Returns:
             None
         """
 
+        if not self._save_target and can_write_original(self.original_file()):
+            self._save_into_original(self.original_file())
+            return
         if not self._save_target:
             self.save_document_as()
             return
         file_path, format_key = self._save_target
         if self._write_document(file_path, format_key, ask=False):
             self.statusBar().showMessage(f"Saved {Path(file_path).name}", 4000)
+
+    def _save_into_original(self, file_path: str) -> None:
+        """
+        Writes the picture as it is shown back into its own file.
+
+        The export preferences (scale, frame) do not apply: they describe
+        copies, not the picture itself.
+
+        Args:
+            file_path: Image file to replace.
+
+        Returns:
+            None
+        """
+
+        if self.canvas.has_pending_crop():
+            self.canvas.apply_pending_crop()
+        opaque = Path(file_path).suffix.lower() in {".jpg", ".jpeg"}
+        pixmap = self.canvas.export_composited_pixmap(
+            scale=1.0,
+            background=QColor(255, 255, 255, 255) if opaque else None,
+        )
+        if not write_original(pixmap, file_path):
+            QMessageBox.warning(self, APP_NAME, "Could not save the file.")
+            return
+        self.statusBar().showMessage(f"Saved {Path(file_path).name}", 4000)
 
     def _suggested_save_path(self) -> str:
         """
@@ -5857,6 +5909,31 @@ class EditorWindow(EditorHistoryMixin, ShortcutRegistryMixin, QMainWindow):
         """
 
         self._opened_from = path.strip()
+        self._original_file = self._opened_from
+        self.canvas.fit_large_images = bool(self._opened_from)
+
+    def set_original_file(self, path: str) -> None:
+        """
+        Remembers the image file Save writes into, after a restart.
+
+        Args:
+            path: Image file path.
+
+        Returns:
+            None
+        """
+
+        self._original_file = path.strip()
+
+    def original_file(self) -> str:
+        """
+        Returns the image file this document came from.
+
+        Returns:
+            str: The opened file, else the capture file, else empty.
+        """
+
+        return self._original_file or self._capture_file
 
     def opened_from(self) -> str:
         """
@@ -5932,6 +6009,9 @@ class EditorWindow(EditorHistoryMixin, ShortcutRegistryMixin, QMainWindow):
         self._refresh_layer_panel()
         self._refresh_element_panel()
         self._opened_from = path
+        self._original_file = path
+        # A "Save As" target belongs to the picture that was just left.
+        self._save_target = None
         self.mark_recovery_dirty()
         self.statusBar().showMessage(Path(path).name, 3000)
         self.image_file_changed.emit(path)
@@ -7542,6 +7622,16 @@ class EditorWindow(EditorHistoryMixin, ShortcutRegistryMixin, QMainWindow):
 
         self.flush_recovery_snapshot()
         self._recovery_dirty = False
+
+    def recovery_encoding_pending(self) -> bool:
+        """
+        Reports whether a recovery snapshot would have to wait for the image.
+
+        Returns:
+            bool: True while the screenshot is still being encoded.
+        """
+
+        return not encoded_png(self.canvas.screenshot()).done()
 
     def flush_recovery_snapshot(self) -> None:
         """

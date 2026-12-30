@@ -77,6 +77,8 @@ EDITOR_SHORTCUT_DEFINITIONS: tuple[ShortcutDefinition, ...] = (
         "Ctrl+Shift+-",
     ),
     ShortcutDefinition("flatten", "Flatten annotations", "Edit", "Ctrl+Shift+F"),
+    ShortcutDefinition("rotate_left", "Rotate picture left", "Edit", "Ctrl+L"),
+    ShortcutDefinition("rotate_right", "Rotate picture right", "Edit", "Ctrl+R"),
     ShortcutDefinition("tool_select_rect", "Pixel select rectangle", "Tools", "M"),
     ShortcutDefinition("tool_select_ellipse", "Pixel select ellipse", "Tools", "Shift+M"),
     ShortcutDefinition("tool_select_path", "Pixel select lasso", "Tools", "L"),

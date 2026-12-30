@@ -50,7 +50,7 @@ class TestSecondLaunchRaisesTheFirst(unittest.TestCase):
 
         self._run = snappix_run
         patcher = patch.object(
-            snappix_run, "_instance_server_name", return_value=TEST_SERVER_NAME
+            snappix_run, "instance_server_name", return_value=TEST_SERVER_NAME
         )
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -159,7 +159,7 @@ class TestInstanceChannelName(unittest.TestCase):
         import run as snappix_run
 
         with patch("getpass.getuser", return_value="someone"):
-            self.assertIn("someone", snappix_run._instance_server_name())
+            self.assertIn("someone", snappix_run.instance_server_name())
 
     def test_a_failing_lookup_still_yields_a_name(self) -> None:
         """
@@ -169,7 +169,7 @@ class TestInstanceChannelName(unittest.TestCase):
         import run as snappix_run
 
         with patch("getpass.getuser", side_effect=OSError("no user")):
-            self.assertTrue(snappix_run._instance_server_name())
+            self.assertTrue(snappix_run.instance_server_name())
 
 
 class TestLauncherIcon(unittest.TestCase):

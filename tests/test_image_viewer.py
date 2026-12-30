@@ -105,7 +105,7 @@ class TestSecondLaunchWithFiles(CaptureTabCase):
         import run
 
         self._run = run
-        patcher = patch.object(run, "_instance_server_name", return_value=TEST_SERVER_NAME)
+        patcher = patch.object(run, "instance_server_name", return_value=TEST_SERVER_NAME)
         patcher.start()
         self.addCleanup(patcher.stop)
         self.addCleanup(QLocalServer.removeServer, TEST_SERVER_NAME)
@@ -255,9 +255,9 @@ class TestOpeningFiles(CaptureTabCase):
     Verifies what the controller does with the files it is given.
     """
 
-    def test_an_image_opens_in_a_tab_at_its_original_size(self) -> None:
+    def test_a_large_image_opens_fitted_with_all_its_pixels(self) -> None:
         """
-        Ensures the picture appears as itself, not scaled to the window.
+        Ensures the whole picture is visible and none of it is thrown away.
         """
 
         controller = self._controller()
@@ -273,7 +273,20 @@ class TestOpeningFiles(CaptureTabCase):
             self.assertEqual(
                 (editor.canvas.screenshot().width(), editor.canvas.screenshot().height()), (1800, 1200)
             )
-            self.assertAlmostEqual(editor.canvas.transform().m11(), 1.0)
+            self.assertLess(editor.canvas.transform().m11(), 1.0)
+
+    def test_a_small_image_is_not_enlarged(self) -> None:
+        """
+        Ensures a picture that fits appears pixel for pixel.
+        """
+
+        controller = self._controller()
+        with TemporaryDirectory() as directory:
+            controller.open_files([str(_write_image(Path(directory), "icon.png", 64, 48))])
+            self._app.processEvents()
+            self._app.processEvents()
+
+        self.assertAlmostEqual(controller.editors[-1].canvas.transform().m11(), 1.0)
 
     def test_the_editor_window_is_shown(self) -> None:
         """

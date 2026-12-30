@@ -283,11 +283,12 @@ above still come from tags pushed by hand.
 - **Import Image...** is offered in both the File and Edit menus, next to the "as new tab" variant
 - **Two-finger zoom** on touchpads and touchscreens; `Ctrl`/`Shift` plus wheel zoom as well
 - `Esc` drops the current selection once nothing is being drawn
-- **Save** (`Ctrl+S`) writes an image by default: PNG is preselected, with JPEG, WebP, BMP, PDF, SVG and the editable project file in the same dialog. A typed extension wins over the drop-down, and saving again writes the same file without asking. "Save Project" keeps the annotations editable and has its own entry
+- **Save** (`Ctrl+S`) on an opened image or a capture writes straight back into that file (PNG, JPEG, WebP, BMP), with drawings and crop; a JPEG keeps its camera data. This replaces the original without asking. GIF, TIFF and SVG are never overwritten. A new document writes an image by default: PNG is preselected, with JPEG, WebP, BMP, PDF, SVG and the editable project file in the same dialog. A typed extension wins over the drop-down, and saving again writes the same file without asking. "Save Project" keeps the annotations editable and has its own entry
 - **Elements panel** beside the canvas lists everything in the document, topmost first, with the background as the last entry. The marked entry is what Delete, Fill, Brush, and Blur apply to - with a picture in the foreground over a background, that question otherwise has no answer. Nothing selected means the background, as before; an element without pixels of its own says so instead of quietly hitting the background
 - **Cut Out of Element** (Edit menu): mark a region with Marquee, Lasso, or Magic Wand and remove it from the selected element only, leaving the picture underneath untouched
 - **Crop**: picking the tool frames the whole picture at once - the discarded area is dimmed, a thirds grid and corner brackets sit on the frame, and the resulting pixel size is shown live. Drag the frame or its eight handles, choose a fixed ratio from the tool menu (Free, Original, 1:1, 4:3, 3:2, 16:9, 9:16), then `Enter` to apply or `Esc` to cancel
 - **Freehand**: draw by dragging and keep an object you can select, move, and delete - with a **Smoothing** slider that rounds the corners live and stays adjustable, because the recorded stroke is never overwritten (the Brush still paints pixels)
+- **Rotate Left** / **Rotate Right** (`Ctrl+L` / `Ctrl+R`, Edit menu and Image toolbar): turns the whole picture by 90°, drawings included; `Ctrl+S` then writes it turned into the file
 - **Image Size...** (Edit menu): resize the whole document; geometry, stroke widths, and font sizes scale with it
 - **Pin to Screen** (View menu): keep the image floating above all windows as a reference - drag to move, wheel to zoom, `Esc` closes
 - **Drag Out** (Export tab) and Copy now also publish the image as a **PNG file**, so it can be dropped or pasted into a file manager, a mail, or an upload field
@@ -546,10 +547,10 @@ Schema: [Technical Documentation → Configuration](docs/TECHNICAL.md#configurat
 
 ```bash
 # Full suite (Linux)
-.venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python -m unittest discover -s tests -t . -v
 
 # Full suite (Windows)
-.venv\Scripts\python.exe -m unittest discover -s tests -v
+.venv\Scripts\python.exe -m unittest discover -s tests -t . -v
 ```
 
 Before GitHub upload, run the cross-platform guard (contract tests + full suite):
@@ -571,6 +572,8 @@ Focused suites lock UX and platform contracts that have regressed before. Prefer
 | Area | Module | What must stay true |
 |------|--------|---------------------|
 | **Copy feedback (Ctrl+C)** | `tests/test_copy_feedback.py` | Every Ctrl+C path (pixel selection, selected annotation, full drawing area, Copy Drawing Area) shows the short dashed animated outline around the copied place; animation advances and clears itself. |
+| **Opening large pictures** | `tests/test_fast_open.py`, `tests/test_image_viewer.py` | A preview stands in while the editor is built; large opened pictures come up fitted, small ones are not enlarged. |
+| **Ctrl+S and rotation** | `tests/test_original_save.py`, `tests/test_rotate_document.py` | Ctrl+S writes into the source file (camera data kept, never GIF/TIFF/SVG); rotation turns drawings with the pixels and can be undone. |
 | **Print key** | `tests/test_post_capture_handling.py`, `tests/test_global_hotkeys.py` | Print selects an area and only copies it (no tab, no file, no focus change); modified Print keys are ignored; other hotkeys keep the post-capture setting. |
 | **Region cutout copy/paste** | `tests/test_selection_cutout_paste.py` | Marked region wins over whole-tab copy; cutout pastes repeatedly with cascade offset; Ctrl+C still flashes feedback. |
 | **Annotation clipboard** | `tests/test_editor_multi_select_clipboard.py` | Multi-select copy prefers the selection; clipboard also carries a picture for other apps. |
