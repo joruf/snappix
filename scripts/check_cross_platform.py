@@ -51,7 +51,7 @@ def main() -> int:
 
     print("== Full test suite ==")
     full = subprocess.run(
-        [python, "-m", "unittest", "discover", "-s", "tests", "-v"],
+        [python, "-m", "unittest", "discover", "-s", "tests", "-t", ".", "-v"],
         cwd=ROOT,
         env=env,
         check=False,
